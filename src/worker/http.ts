@@ -1,3 +1,4 @@
+import type { BatchItem } from "drizzle-orm/batch";
 import { drizzle } from "drizzle-orm/d1";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
@@ -9,6 +10,10 @@ export type Ctx = Context<App>;
 
 export const getDb = (env: Env) => drizzle(env.DB, { schema });
 export type Db = ReturnType<typeof getDb>;
+
+export type Statement = BatchItem<"sqlite">;
+/** Runs the statements as one transaction. D1 refuses an empty batch. */
+export const run = (db: Db, list: Statement[]) => (list.length ? db.batch(list as [Statement, ...Statement[]]) : Promise.resolve([]));
 
 export const fail = (status: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string) => new HTTPException(status, { message });
 export const notFound = () => fail(404, "Das gibt es nicht (mehr).");

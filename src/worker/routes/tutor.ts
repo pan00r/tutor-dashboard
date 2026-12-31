@@ -1,19 +1,16 @@
 import { and, eq, inArray } from "drizzle-orm";
-import type { BatchItem } from "drizzle-orm/batch";
 import { Hono } from "hono";
 import {
-  lessonInput, newStudent, newSubject, newTopic, paidPatch, renameStudent, resetAccess, topicPatch,
-  type LessonInput, type Overview, type OverviewStudent, type TutorStudent,
+  lessonInput, newStudent, newSubject, newTopic, paidPatch, renameStudent, resetAccess, sameTitle, topicPatch,
+  type Overview, type OverviewStudent, type TutorStudent,
 } from "../../shared/schemas";
 import { berlinDay } from "../../shared/time";
 import { hmac, randomPin, randomToken } from "../auth/crypto";
 import { requireTutor } from "../auth/session";
-import { addTopic, deletePhotoObjects, loadStudentData, sameTitle, servePhoto, tutorRatingStatements } from "../data";
-import { lessons, lessonTopics, requestPhotos, requests, sessions, students, subjects, topics } from "../db/schema";
-import { type App, body, type Ctx, type Db, fail, getDb, notFound } from "../http";
-
-type Statement = BatchItem<"sqlite">;
-const run = (db: Db, list: Statement[]) => (list.length ? db.batch(list as [Statement, ...Statement[]]) : Promise.resolve([]));
+import { addTopic, deletePhotoObjects, loadStudentData, servePhoto, tutorRatingStatements } from "../data";
+import { lessons, requestPhotos, requests, sessions, students, subjects, topics } from "../db/schema";
+import { type App, body, type Ctx, fail, getDb, notFound, run, type Statement } from "../http";
+import { saveLesson } from "../lessons";
 
 async function ownStudent(c: Ctx, id: string) {
   const student = await getDb(c.env).select().from(students).where(and(eq(students.id, id), eq(students.tutorId, c.get("tutorId")))).get();
@@ -36,45 +33,6 @@ async function ownTopic(c: Ctx, id: string) {
 }
 
 const linkFor = (c: Ctx, token: string) => `${new URL(c.req.url).origin}/s#${token}`;
-
-async function saveLesson(db: Db, studentId: string, lessonId: string | null, input: LessonInput) {
-  const id = lessonId ?? crypto.randomUUID();
-  const data = await loadStudentData(db, studentId);
-  const statements: Statement[] = [];
-
-  const { topics: topicInputs, requestIds, ...fields } = input;
-  statements.push(lessonId
-    ? db.update(lessons).set(fields).where(eq(lessons.id, id))
-    : db.insert(lessons).values({ id, studentId, ...fields }));
-
-  statements.push(db.delete(lessonTopics).where(eq(lessonTopics.lessonId, id)));
-  const known = data.topics.map((t) => ({ ...t, studentId }));
-  const linked = new Set<string>();
-  for (const t of topicInputs) {
-    if (!data.subjects.some((s) => s.id === t.subjectId)) throw notFound();
-    let topic = known.find((k) => k.subjectId === t.subjectId && sameTitle(k.title, t.title));
-    if (!topic) {
-      topic = {
-        id: crypto.randomUUID(), subjectId: t.subjectId, title: t.title, tutorRating: t.rating, studentRating: null, createdBy: "tutor", studentId,
-      };
-      known.push(topic);
-      statements.push(db.insert(topics).values(topic));
-    } else if (t.rating) {
-      statements.push(...tutorRatingStatements(db, topic, t.rating));
-    }
-    if (!linked.has(topic.id)) statements.push(db.insert(lessonTopics).values({ lessonId: id, topicId: topic.id }));
-    linked.add(topic.id);
-  }
-
-  // Only a lesson that took place can cover requests.
-  const covered = new Set(input.status === "done" ? requestIds : []);
-  for (const r of data.requests) {
-    if (covered.has(r.id) && r.lessonId === null) statements.push(db.update(requests).set({ lessonId: id }).where(eq(requests.id, r.id)));
-    if (!covered.has(r.id) && r.lessonId === id) statements.push(db.update(requests).set({ lessonId: null }).where(eq(requests.id, r.id)));
-  }
-  await run(db, statements);
-  return id;
-}
 
 export const tutor = new Hono<App>()
   .use(requireTutor)

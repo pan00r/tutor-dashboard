@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
-import type { LessonInput, Rating, TutorLesson, TutorStudent } from "../../shared/schemas";
+import { type LessonInput, type Rating, sameTitle, type TutorLesson, type TutorStudent } from "../../shared/schemas";
 import { toast } from "sonner";
 import { api, useAction, useData } from "../ui/api";
 import { Confirm, Field, Loading, Photos, RatingPicker, Rich } from "../ui/kit";
@@ -16,14 +16,15 @@ export function LessonPage() {
   return <LessonForm key={lessonId} student={data} lesson={lesson} plan={params.has("geplant")} />;
 }
 
-type Row = { key: string; subjectId: string; title: string; rating: Rating | null };
+/** `picked` is a rating chosen here. Without one the row shows what the topic already has. */
+type Row = { key: string; subjectId: string; title: string; picked: Rating | null };
 
 function LessonForm({ student: s, lesson, plan }: { student: TutorStudent; lesson?: TutorLesson; plan: boolean }) {
   const back = `/schueler/${s.id}`;
   const navigate = useNavigate();
   const { busy, run } = useAction();
   const [removing, setRemoving] = useState(false);
-  const blank = (): Row => ({ key: crypto.randomUUID(), subjectId: s.subjects[0]?.id ?? "", title: "", rating: null });
+  const blank = (): Row => ({ key: crypto.randomUUID(), subjectId: s.subjects[0]?.id ?? "", title: "", picked: null });
 
   const [date, setDate] = useState(lesson?.date ?? (plan ? "" : s.today));
   const [time, setTime] = useState(lesson?.time ?? "");
@@ -34,26 +35,26 @@ function LessonForm({ student: s, lesson, plan }: { student: TutorStudent; lesso
   const [paid, setPaid] = useState(lesson?.paid ?? false);
   const [requestIds, setRequestIds] = useState(s.requests.filter((r) => lesson && r.lessonId === lesson.id).map((r) => r.id));
   const [rows, setRows] = useState<Row[]>(() => {
-    const old = s.topics.filter((t) => lesson?.topicIds.includes(t.id)).map((t) => ({ key: t.id, subjectId: t.subjectId, title: t.title, rating: t.tutorRating }));
+    const old = s.topics.filter((t) => lesson?.topicIds.includes(t.id)).map((t) => ({ key: t.id, subjectId: t.subjectId, title: t.title, picked: null }));
     return old.length ? old : [blank()];
   });
 
+  const known = (r: Row) => s.topics.find((t) => t.subjectId === r.subjectId && sameTitle(t.title, r.title));
   const change = (key: string, patch: Partial<Row>) => setRows((all) => all.map((r) => {
     if (r.key !== key) return r;
     const next = { ...r, ...patch };
-    // Picking a known topic brings its current rating along.
-    const known = "title" in patch && s.topics.find((t) => t.subjectId === next.subjectId && t.title === next.title);
-    return known ? { ...next, rating: known.tutorRating } : next;
+    // Switching to a known topic shows its own rating, not one picked for the previous name.
+    return ("title" in patch || "subjectId" in patch) && known(next) ? { ...next, picked: null } : next;
   }));
   const requests = s.requests.filter((r) => !r.lessonId || r.lessonId === lesson?.id);
 
   function save() {
     if (!date) return void toast.error("Wähle zuerst einen Tag.");
-    const input: LessonInput = {
-      date, time: time || null, status: done ? "done" : "planned", summary, privateNotes, paid: done && paid,
-      topics: rows.filter((r) => r.title.trim()).map(({ subjectId, title, rating }) => ({ subjectId, title, rating })),
-      requestIds: done ? requestIds : [],
-    };
+    const fields = { date, time: time || null, summary, privateNotes };
+    const named = rows.filter((r) => r.title.trim());
+    const input: LessonInput = done
+      ? { ...fields, status: "done", paid, requestIds, topics: named.map(({ subjectId, title, picked }) => ({ subjectId, title, rating: picked })) }
+      : { ...fields, status: "planned", topics: named.map(({ subjectId, title }) => ({ subjectId, title })) };
     void run(async () => {
       await (lesson ? api("PUT", `/tutor/lessons/${lesson.id}`, input) : api("POST", `/tutor/students/${s.id}/lessons`, input));
       await navigate(back);
@@ -102,7 +103,7 @@ function LessonForm({ student: s, lesson, plan }: { student: TutorStudent; lesso
                 />
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                {done ? <RatingPicker label={`Einschätzung für Thema ${i + 1}`} value={r.rating} onChange={(rating) => change(r.key, { rating })} /> : <span />}
+                {done ? <RatingPicker label={`Einschätzung für Thema ${i + 1}`} value={r.picked ?? known(r)?.tutorRating ?? null} onChange={(picked) => change(r.key, { picked })} /> : <span />}
                 {rows.length > 1 && <button type="button" className="btn btn-quiet" onClick={() => setRows((all) => all.filter((x) => x.key !== r.key))}>Entfernen</button>}
               </div>
             </li>

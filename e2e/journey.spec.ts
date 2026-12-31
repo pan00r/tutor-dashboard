@@ -122,6 +122,15 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await expect(page.getByRole("heading", { name: "Fuchs" })).toBeVisible();
   await log("wackelig", true);
   await log("sitzt", false);
+
+  // A known topic shows its rating. Typing on past its name must not carry that over to the new one.
+  await page.getByRole("link", { name: "Stunde eintragen" }).click();
+  const rated = page.getByRole("group", { name: "Einschätzung für Thema 1" });
+  await page.getByLabel("Thema 1", { exact: true }).fill("Lineare Gleichungen");
+  await expect(rated.getByRole("radio", { name: "sitzt" })).toBeChecked();
+  await page.getByLabel("Thema 1", { exact: true }).fill("Lineare Gleichungen mit Brüchen");
+  await expect(rated.getByRole("radio", { checked: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Abbrechen" }).click();
   await page.getByRole("link", { name: "Nachhilfe", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
   await page.getByRole("switch", { name: "Bezahlt" }).click();

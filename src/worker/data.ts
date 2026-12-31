@@ -1,12 +1,10 @@
 import { and, asc, desc, eq, isNull } from "drizzle-orm";
-import type { Exam, Rating, RequestItem, Topic } from "../shared/schemas";
+import { type Exam, type Rating, type RequestItem, sameTitle, type Topic } from "../shared/schemas";
 import { berlinWeek } from "../shared/time";
 import {
   activityWeeks, celebrations, examTopics, exams, lessons, lessonTopics, requestPhotos, requests, subjects, topics,
 } from "./db/schema";
 import { type Db, fail, notFound } from "./http";
-
-export const sameTitle = (a: string, b: string) => a.trim().toLocaleLowerCase("de") === b.trim().toLocaleLowerCase("de");
 
 /** Loads everything that belongs to one student, in a single round trip. */
 export async function loadStudentData(db: Db, studentId: string) {
@@ -44,12 +42,16 @@ export const toTopic = (t: typeof topics.$inferSelect): Topic => ({
   tutorRating: t.tutorRating as Rating | null, studentRating: t.studentRating as Rating | null,
 });
 
+export function assertTopicRoom(inSubject: number) {
+  if (inSubject >= 300) throw fail(409, "Hier sind schon sehr viele Themen.");
+}
+
 export async function addTopic(db: Db, studentId: string, by: "tutor" | "student", input: { subjectId: string; title: string }) {
   const subject = await db.select().from(subjects).where(and(eq(subjects.id, input.subjectId), eq(subjects.studentId, studentId))).get();
   if (!subject) throw notFound();
   const existing = await db.select().from(topics).where(eq(topics.subjectId, subject.id));
   if (existing.some((t) => sameTitle(t.title, input.title))) throw fail(409, "Dieses Thema gibt es schon.");
-  if (existing.length >= 300) throw fail(409, "Hier sind schon sehr viele Themen.");
+  assertTopicRoom(existing.length);
   return toTopic(await db.insert(topics).values({ ...input, studentId, createdBy: by }).returning().get());
 }
 

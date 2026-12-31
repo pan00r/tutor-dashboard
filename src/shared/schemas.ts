@@ -26,20 +26,31 @@ export const newTopic = z.object({ subjectId: id, title: line(120) });
 export const topicPatch = z.object({ title: line(120).optional(), rating: rating.optional() });
 export const ratingPatch = z.object({ rating });
 export const paidPatch = z.object({ paid: z.boolean() });
-export const lessonInput = z.object({
+const lessonFields = {
   date: day,
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(),
-  status: z.enum(["planned", "done"]),
   summary: z.string().trim().max(4000),
   privateNotes: z.string().trim().max(4000),
-  paid: z.boolean(),
-  topics: z.array(z.object({ subjectId: id, title: line(120), rating: rating.nullable() })).max(20),
-  requestIds: z.array(id).max(50),
-});
+};
+const lessonTopic = z.object({ subjectId: id, title: line(120) });
+/** Only a lesson that took place can rate topics, be paid or cover requests. A planned one drops all three. */
+export const lessonInput = z.discriminatedUnion("status", [
+  z.object({ ...lessonFields, status: z.literal("planned"), topics: z.array(lessonTopic).max(20) }),
+  z.object({
+    ...lessonFields,
+    status: z.literal("done"),
+    topics: z.array(lessonTopic.extend({ rating: rating.nullable() })).max(20),
+    paid: z.boolean(),
+    requestIds: z.array(id).max(50),
+  }),
+]);
 export type LessonInput = z.infer<typeof lessonInput>;
 export const requestInput = z.object({ text: line(2000), subjectId: id.nullable() });
 export const examInput = z.object({ subjectId: id, date: day, topicIds: z.array(id).max(30) });
 export const seenInput = z.object({ ids: z.array(id).min(1).max(100) });
+
+/** Topic and subject names are unique without regard to case. */
+export const sameTitle = (a: string, b: string) => a.trim().toLocaleLowerCase("de") === b.trim().toLocaleLowerCase("de");
 
 export type Subject = { id: string; name: string };
 export type Topic = {

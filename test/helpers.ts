@@ -39,7 +39,9 @@ export async function newStudentFor(tutor: string, nickname = "Fuchs", subjects 
 export const home = async (cookie: string) => (await call(cookie, "GET", "/student/home")).json<StudentHome>();
 export const detail = async (tutor: string, id: string) => (await call(tutor, "GET", `/tutor/students/${id}`)).json<TutorStudent>();
 
-export const lesson = (over: Partial<LessonInput> = {}): LessonInput => ({
+type Done = Extract<LessonInput, { status: "done" }>;
+/** A request body, so it may carry fields that a planned lesson has to ignore. */
+export const lesson = (over: Partial<Omit<Done, "status"> & { status: LessonInput["status"] }> = {}) => ({
   date: "2026-01-10", time: null, status: "done", summary: "", privateNotes: "", paid: false, topics: [], requestIds: [], ...over,
 });
 
