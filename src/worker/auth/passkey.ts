@@ -5,14 +5,26 @@ import {
 import { and, eq, gt, isNull, lte } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import { z } from "zod";
 import { challenges, passkeys, recoveryCodes, tutors } from "../db/schema";
-import { type App, type Ctx, fail, getDb } from "../http";
+import { type App, body, type Ctx, fail, getDb, run, type Statement } from "../http";
 import { fromBase64Url, hmac, randomToken, sameHash, toBase64Url } from "./crypto";
 import { currentUser, endSession, startSession } from "./session";
 
 const FIVE_MINUTES = 300_000;
 const CHALLENGE = "passkey_challenge";
 type Kind = "register" | "login";
+
+const INVALID = "Ungültige Eingabe.";
+const input = <T extends z.ZodRawShape>(shape: T) => z.object(shape, INVALID);
+const setupCode = z.string(INVALID).max(200).optional();
+/** Only the outline is checked here. The WebAuthn library verifies the rest. */
+const credential = <T>() => z.custom<T>((v) => typeof v === "object" && v !== null && "id" in v && typeof v.id === "string", INVALID);
+
+const registerOptions = input({ setupCode });
+const registerResponse = input({ setupCode, response: credential<RegistrationResponseJSON>() });
+const loginResponse = input({ response: credential<AuthenticationResponseJSON>() });
+const recovery = input({ code: z.string(INVALID).max(100) });
 
 const site = (c: Ctx) => {
   const url = new URL(c.req.url);
@@ -44,24 +56,27 @@ async function takeChallenge(c: Ctx, kind: Kind) {
 const hasPasskey = async (c: Ctx) => Boolean(await getDb(c.env).select({ id: passkeys.id }).from(passkeys).limit(1).get());
 
 /** The first passkey needs the setup code; later ones need a signed-in tutor. */
-async function mayRegister(c: Ctx, setupCode: unknown) {
+async function mayRegister(c: Ctx, setupCode: string | undefined) {
   if (await hasPasskey(c)) {
     if (!(await currentUser(c, "tutor"))) throw fail(403, "Melde dich zuerst an, um einen weiteren Passkey anzulegen.");
     return;
   }
   const secret = c.env.HMAC_SECRET;
-  const ok = c.env.SETUP_CODE && typeof setupCode === "string"
+  const ok = c.env.SETUP_CODE && setupCode !== undefined
     && sameHash(await hmac(secret, "setup", setupCode.trim()), await hmac(secret, "setup", c.env.SETUP_CODE));
   if (!ok) throw fail(403, "Der Einrichtungscode stimmt nicht.");
 }
 
 const normalizeCode = (code: string) => code.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** 20 hex digits in groups of five. */
+const recoveryCode = () =>
+  [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, "0")).join("").replace(/(.{5})(?=.)/g, "$1-");
 
 export const auth = new Hono<App>()
   .get("/status", async (c) => c.json({ signedIn: Boolean(await currentUser(c, "tutor")), configured: await hasPasskey(c) }))
 
   .post("/register/options", async (c) => {
-    const { setupCode } = await c.req.json<{ setupCode?: string }>();
+    const { setupCode } = await body(c, registerOptions);
     await mayRegister(c, setupCode);
     const existing = await getDb(c.env).select().from(passkeys);
     const options = await generateRegistrationOptions({
@@ -74,7 +89,7 @@ export const auth = new Hono<App>()
   })
 
   .post("/register/verify", async (c) => {
-    const { setupCode, response } = await c.req.json<{ setupCode?: string; response: RegistrationResponseJSON }>();
+    const { setupCode, response } = await body(c, registerResponse);
     await mayRegister(c, setupCode);
     const { origin, rpID } = site(c);
     const result = await verifyRegistrationResponse({
@@ -83,22 +98,23 @@ export const auth = new Hono<App>()
     if (!result?.verified) throw fail(400, "Der Passkey konnte nicht geprüft werden.");
 
     const db = getDb(c.env);
-    const { credential } = result.registrationInfo;
+    const { credential: verified } = result.registrationInfo;
     const first = !(await hasPasskey(c));
-    let tutorId = (await currentUser(c, "tutor")) ?? (await db.select().from(tutors).limit(1).get())?.id;
-    if (!tutorId) tutorId = (await db.insert(tutors).values({}).returning().get()).id;
-    await db.insert(passkeys).values({
-      id: credential.id, tutorId, publicKey: toBase64Url(credential.publicKey), counter: credential.counter, transports: credential.transports ?? null,
-    });
+    const existing = (await currentUser(c, "tutor")) ?? (await db.select().from(tutors).limit(1).get())?.id;
+    const tutorId = existing ?? crypto.randomUUID();
+    const codes = first ? Array.from({ length: 8 }, recoveryCode) : [];
+    const hashed = await Promise.all(codes.map(async (code) => ({
+      codeHash: await hmac(c.env.HMAC_SECRET, "recovery", normalizeCode(code)), tutorId,
+    })));
 
-    let codes: string[] = [];
-    if (first) {
-      codes = Array.from({ length: 8 }, () =>
-        [...crypto.getRandomValues(new Uint8Array(10))].map((b) => b.toString(16).padStart(2, "0")).join("").replace(/(.{5})(?=.)/g, "$1-"));
-      await db.insert(recoveryCodes).values(await Promise.all(codes.map(async (code) => ({
-        codeHash: await hmac(c.env.HMAC_SECRET, "recovery", normalizeCode(code)), tutorId,
-      }))));
-    }
+    // One transaction: an account can never end up with a passkey but no recovery codes.
+    const statements: Statement[] = [];
+    if (!existing) statements.push(db.insert(tutors).values({ id: tutorId }));
+    statements.push(db.insert(passkeys).values({
+      id: verified.id, tutorId, publicKey: toBase64Url(verified.publicKey), counter: verified.counter, transports: verified.transports ?? null,
+    }));
+    if (hashed.length) statements.push(db.insert(recoveryCodes).values(hashed));
+    await run(db, statements);
     await startSession(c, "tutor", tutorId);
     return c.json({ recoveryCodes: codes });
   })
@@ -110,10 +126,10 @@ export const auth = new Hono<App>()
   })
 
   .post("/login/verify", async (c) => {
-    const { response } = await c.req.json<{ response: AuthenticationResponseJSON }>();
+    const { response } = await body(c, loginResponse);
     const db = getDb(c.env);
     const challenge = await takeChallenge(c, "login");
-    const passkey = await db.select().from(passkeys).where(eq(passkeys.id, String(response?.id))).get();
+    const passkey = await db.select().from(passkeys).where(eq(passkeys.id, response.id)).get();
     if (!passkey) throw fail(401, "Dieser Passkey ist hier nicht bekannt.");
     const { origin, rpID } = site(c);
     const result = await verifyAuthenticationResponse({
@@ -127,8 +143,8 @@ export const auth = new Hono<App>()
   })
 
   .post("/recovery", async (c) => {
-    const { code } = await c.req.json<{ code?: string }>();
-    const codeHash = await hmac(c.env.HMAC_SECRET, "recovery", normalizeCode(String(code ?? "")));
+    const { code } = await body(c, recovery);
+    const codeHash = await hmac(c.env.HMAC_SECRET, "recovery", normalizeCode(code));
     const used = await getDb(c.env).update(recoveryCodes).set({ usedAt: Date.now() })
       .where(and(eq(recoveryCodes.codeHash, codeHash), isNull(recoveryCodes.usedAt))).returning().get();
     if (!used) throw fail(401, "Dieser Code ist ungültig oder schon benutzt.");

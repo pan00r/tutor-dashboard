@@ -141,3 +141,14 @@ it("lets development open a student view, on localhost only", async () => {
   const worker = (exports as unknown as { default: { fetch(request: Request): Promise<Response> } }).default;
   expect((await worker.fetch(new Request("https://nachhilfe.example/api/dev/students"))).status).toBe(404);
 });
+
+it("answers a missing or broken sign-in body with 400", async () => {
+  for (const path of ["/auth/register/options", "/auth/register/verify", "/auth/login/verify", "/auth/recovery"]) {
+    for (const body of [undefined, { response: "nonsense" }]) {
+      const res = await call("", "POST", path, body, { "Content-Type": "application/json" });
+      // Options takes no response field, so a body with only that is just a wrong setup code.
+      const expected = path === "/auth/register/options" && body ? 403 : 400;
+      expect([path, res.status]).toEqual([path, expected]);
+    }
+  }
+});
