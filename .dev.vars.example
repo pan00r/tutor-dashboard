@@ -1,0 +1,3 @@
+# Wird von scripts/init-local.mjs automatisch mit Zufallswerten erzeugt.
+HMAC_SECRET=
+SETUP_CODE=

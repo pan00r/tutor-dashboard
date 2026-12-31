@@ -1,0 +1,1 @@
+ALTER TABLE `students` ADD `theme` text DEFAULT 'blau' NOT NULL;

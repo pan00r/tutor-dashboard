@@ -1,0 +1,208 @@
+import { readFileSync } from "node:fs";
+import { expect, test, type Page } from "@playwright/test";
+
+const setupCode = /^SETUP_CODE=(.+)$/m.exec(readFileSync(".dev.vars", "utf8"))![1]!;
+const shots = process.env.SHOTS;
+const shot = async (page: Page, name: string) => {
+  if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+};
+
+/** A 2400 px PNG drawn in the page, to prove photos get shrunk and converted. */
+const bigPhoto = async (page: Page) => Buffer.from(await page.evaluate(() => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 2400;
+  canvas.height = 1200;
+  const g = canvas.getContext("2d")!;
+  g.fillStyle = "#fff";
+  g.fillRect(0, 0, 2400, 1200);
+  g.fillStyle = "#1c2650";
+  g.font = "160px sans-serif";
+  g.fillText("4b)  3x + 5 = 20", 300, 640);
+  return canvas.toDataURL("image/png").split(",")[1]!;
+}), "base64");
+
+test("from first passkey to one celebration", async ({ page, browser }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+
+  // Tutor sets up, signs out, and signs in again.
+  await page.goto("/");
+  await page.getByLabel("Einrichtungscode").fill(setupCode);
+  await page.getByRole("button", { name: "Passkey anlegen" }).click();
+  await expect(page.getByRole("listitem")).toHaveCount(8);
+  const recovery = await page.getByRole("listitem").first().innerText();
+  await page.getByRole("button", { name: "Codes sind gesichert" }).click();
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await page.getByRole("button", { name: "Mit Passkey anmelden" }).click();
+  await expect(page.getByText("Noch niemand da")).toBeVisible();
+
+  // Tutor creates a student.
+  await page.getByRole("button", { name: "Schüler anlegen" }).click();
+  await page.getByLabel("Spitzname").fill("Fuchs");
+  await page.getByLabel("Fächer").fill("Mathe, Physik");
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  const link = await page.getByTestId("link").innerText();
+  const pin = await page.getByTestId("pin").innerText();
+  await page.getByRole("button", { name: "Fertig" }).click();
+
+  // Student opens the link on a phone.
+  const phone = await browser.newContext({ viewport: { width: 375, height: 740 }, hasTouch: true, isMobile: true, locale: "de-DE", timezoneId: "Europe/Berlin" });
+  const student = await phone.newPage();
+  student.on("pageerror", (e) => errors.push(e.message));
+  await student.goto(link);
+  await student.getByLabel(/PIN/).fill(pin === "000000" ? "111111" : "000000");
+  await expect(student.getByRole("alert")).toHaveText("Die PIN stimmt nicht.");
+  await shot(student, "pin");
+  await student.getByLabel(/PIN/).fill(pin);
+  await expect(student.getByRole("heading", { name: "Hallo Fuchs" })).toBeVisible();
+  await expect(student.getByText("Deine erste Woche wartet")).toBeVisible();
+
+  // The student picks a colour, which the tutor sees later.
+  await student.getByRole("button", { name: "Aussehen" }).click();
+  await student.getByText("Lila", { exact: true }).click();
+  await expect(student.locator("html")).toHaveAttribute("data-theme", "lila");
+  await shot(student, "look");
+  await student.getByRole("button", { name: "Fertig" }).click();
+
+  await student.getByLabel("Was sollen wir nächstes Mal machen?").fill("Aufgabe 4b verstehe ich nicht");
+  await student.locator("input[type=file]").setInputFiles({ name: "a.png", mimeType: "image/png", buffer: await bigPhoto(student) });
+  await expect(student.getByAltText("Ausgewähltes Foto 1")).toBeVisible();
+  await student.getByRole("button", { name: "Abschicken" }).click();
+  await expect(student.getByRole("heading", { name: "1 aktive Woche" })).toBeVisible();
+  const size = await student.getByRole("button", { name: "Foto 1 vergrößern" }).locator("img")
+    .evaluate(async (img: HTMLImageElement) => { await img.decode(); return img.naturalWidth; });
+  expect(size).toBe(1600);
+
+  await student.getByRole("button", { name: "Themen" }).click();
+  await student.getByLabel("Neues Thema").first().fill("Lineare Gleichungen");
+  await student.getByRole("button", { name: "Hinzufügen" }).first().click();
+  await student.getByRole("group", { name: /Lineare Gleichungen/ }).getByRole("button", { name: "wackelig" }).click();
+  await expect(student.getByRole("button", { name: "Lineare Gleichungen auf okay" })).toBeVisible();
+  await student.getByRole("button", { name: "Start" }).click();
+  await student.getByRole("button", { name: "Eintragen" }).click();
+  const exam = student.getByRole("dialog");
+  await exam.getByRole("button", { name: /^Datum/ }).click();
+  await exam.getByRole("button", { name: "Nächster Monat" }).click();
+  await exam.locator('[data-day$="-15"]').click();
+  await student.getByLabel("Lineare Gleichungen").check();
+  await student.getByRole("dialog").getByRole("button", { name: "Eintragen" }).click();
+  await expect(student.getByRole("dialog")).toHaveCount(0);
+
+  // Tutor prepares, logs two lessons, and raises the rating.
+  await page.reload();
+  await expect(page.getByText("1 offener Wunsch")).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: "Fuchs" })).toHaveAttribute("data-theme", "lila");
+  await page.getByRole("link", { name: "Fuchs" }).click();
+  await expect(page.getByText("Aufgabe 4b verstehe ich nicht")).toBeVisible();
+  await shot(page, "tutor-prep");
+  const log = async (rating: string, wish: boolean) => {
+    await page.getByRole("link", { name: "Stunde eintragen" }).click();
+    await page.getByLabel("Thema 1", { exact: true }).fill("Lineare Gleichungen");
+    await page.getByRole("group", { name: "Einschätzung für Thema 1" }).getByText(rating, { exact: true }).click();
+    if (wish) await page.getByLabel("Aufgabe 4b verstehe ich nicht").check();
+    await page.getByLabel(/Zusammenfassung/).fill("Umformen geübt: $3x + 5 = 20$");
+    await page.getByLabel(/Private Notizen/).fill("Nur für mich");
+    await shot(page, "tutor-lesson");
+    await page.getByRole("button", { name: "Stunde speichern" }).click();
+    await expect(page.getByRole("heading", { name: "Fuchs" })).toBeVisible();
+  };
+  // Date and time are tapped, and the whole card on the overview opens the student.
+  await page.getByRole("link", { name: "Stunde eintragen" }).click();
+  await page.getByRole("button", { name: /^Uhrzeit/ }).click();
+  await page.getByRole("group", { name: "Stunde", exact: true }).getByRole("button", { name: "16" }).click();
+  await page.getByRole("button", { name: ":30" }).click();
+  await expect(page.getByRole("button", { name: /^Uhrzeit/ })).toContainText("16:30 Uhr");
+  await page.getByRole("link", { name: "Nachhilfe", exact: true }).click();
+  await page.getByRole("listitem").filter({ hasText: "Fuchs" }).getByText("Nächste Stunde").click({ force: true });
+  await expect(page.getByRole("heading", { name: "Fuchs" })).toBeVisible();
+  await log("wackelig", true);
+  await log("sitzt", false);
+  await page.getByRole("link", { name: "Nachhilfe", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
+  await page.getByRole("switch", { name: "Bezahlt" }).click();
+  await expect(page.getByRole("switch", { name: "Bezahlt" })).toBeChecked();
+
+  // Student sees the celebration exactly once.
+  await student.reload();
+  await expect(student.getByRole("dialog", { name: "Das sitzt!" })).toBeVisible();
+  await student.waitForTimeout(700);
+  if (shots) await student.screenshot({ path: `${shots}/celebration.png` });
+  await student.getByRole("button", { name: "Weiter" }).click();
+  await expect(student.getByRole("dialog")).toHaveCount(0);
+  await student.reload();
+  await expect(student.getByRole("heading", { name: "Hallo Fuchs" })).toBeVisible();
+  await expect(student.getByRole("dialog")).toHaveCount(0);
+  await student.getByRole("button", { name: "Stunden" }).click();
+  await expect(student.locator(".katex").first()).toBeVisible();
+  await expect(student.getByText("Nur für mich")).toHaveCount(0);
+  await shot(student, "student-lessons");
+
+  // Light or dark is chosen per device and survives a reload.
+  await student.setViewportSize({ width: 1180, height: 820 });
+  for (const [label, mode] of [["Dunkel", "dark"], ["Hell", "light"]] as const) {
+    await student.getByRole("button", { name: "Aussehen" }).click();
+    await student.getByText(label, { exact: true }).click();
+    await student.getByRole("button", { name: "Fertig" }).click();
+    await student.reload();
+    await expect(student.locator("html")).toHaveAttribute("data-mode", mode);
+    await expect(student.locator("html")).toHaveAttribute("data-theme", "lila");
+    for (const tab of ["Start", "Themen", "Stunden"]) {
+      await student.getByRole("button", { name: tab, exact: true }).click();
+      if (shots) await student.waitForTimeout(500);
+      await shot(student, `student-${mode}-${tab}`);
+    }
+  }
+
+  // Long names and empty pages fit the smallest phones, with reduced motion.
+  const long = "Donaudampfschifffahrtskapitaenspatentamt";
+  await page.getByRole("button", { name: "Schüler anlegen" }).click();
+  await page.getByLabel("Spitzname").fill(long);
+  await page.getByLabel("Fächer").fill(long);
+  await page.getByRole("button", { name: "Anlegen", exact: true }).click();
+  const longLink = await page.getByTestId("link").innerText();
+  const longPin = await page.getByTestId("pin").innerText();
+  await page.getByRole("button", { name: "Fertig" }).click();
+  const small = await browser.newContext({ viewport: { width: 320, height: 640 }, reducedMotion: "reduce", locale: "de-DE" });
+  const tiny = await small.newPage();
+  const fits = async (p: Page) => expect(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await tiny.goto(longLink);
+  await tiny.getByLabel(/PIN/).fill(longPin);
+  for (const tab of ["Start", "Themen", "Stunden"]) {
+    await tiny.getByRole("button", { name: tab, exact: true }).click();
+    await fits(tiny);
+    await shot(tiny, `long-${tab}`);
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await fits(page);
+  await shot(page, "tutor-overview-small");
+  await page.getByRole("link", { name: long }).click();
+  await page.getByRole("button", { name: "Zugang", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Zugang und Einstellungen" })).toBeVisible();
+  await fits(page);
+  await page.getByRole("link", { name: "Stunde eintragen" }).click();
+  await expect(page.getByRole("button", { name: "Stunde speichern" })).toBeVisible();
+  await fits(page);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("link", { name: "Nachhilfe", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Übersicht" })).toBeVisible();
+  await shot(page, "tutor-overview");
+  await page.getByRole("switch", { name: "Dunkles Design" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-mode", "dark");
+  await shot(page, "tutor-overview-dark");
+
+  // Recovery codes work once.
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  for (const works of [true, false]) {
+    await page.getByText("Passkey verloren?").click();
+    await page.getByLabel(/Wiederherstellungscode/).fill(recovery);
+    await page.getByRole("button", { name: "Mit Code anmelden" }).click();
+    if (works) await page.getByRole("button", { name: "Abmelden" }).click();
+    else await expect(page.getByText("ungültig oder schon benutzt")).toBeVisible();
+  }
+  expect(errors).toEqual([]);
+});
