@@ -19,7 +19,7 @@ German-language tutoring dashboard: one tutor, a few students. Runs locally; dep
 
 One Worker (`src/worker/index.ts`) serves the Hono API under `/api` and the React app as static assets. D1 holds data, R2 holds photos, a daily cron runs `cleanUp` in `cron.ts`.
 
-- `src/shared/schemas.ts` is the contract between both sides: Zod input schemas plus response types. `src/shared/time.ts` handles all dates; days are `YYYY-MM-DD` strings and weeks are ISO weeks, both in Europe/Berlin.
+- `src/shared/schemas.ts` is the contract between both sides: Zod input schemas plus response types. `src/shared/upcoming.ts` decides which lesson is next, and which exams and requests are still open. `src/shared/time.ts` handles all dates; days are `YYYY-MM-DD` strings and weeks are ISO weeks, both in Europe/Berlin.
 - `src/worker/lessons.ts` `saveLesson` is the only way a lesson is written. `lessonInput` is a union on `status`: only a done lesson can rate topics, be paid or cover requests.
 - `src/worker/data.ts` `loadStudentData` loads everything about one student and backs all read endpoints. Pages fetch one payload and call `reload()` after each change; there is no client cache.
 - The app is split into two lazy bundles: `/s` for students (`src/app/student`), everything else for the tutor (`src/app/tutor`).

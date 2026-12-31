@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { LIMITS, type StudentHome } from "../../shared/schemas";
+import { openRequests } from "../../shared/upcoming";
 import { api, messageOf, useAction } from "../ui/api";
 import { formatDay, monthOf, plural, relativeDay } from "../ui/format";
 import { Confirm, Field, Marked, Modal, Photos, Rich } from "../ui/kit";
@@ -105,7 +106,7 @@ function Wish({ home, reload }: Props) {
 }
 
 function OpenWishes({ home, reload }: Props) {
-  const open = home.requests.filter((r) => !r.lessonId);
+  const open = openRequests(home.requests);
   const [remove, setRemove] = useState<string>();
   const { busy, run } = useAction();
   if (!open.length) return null;

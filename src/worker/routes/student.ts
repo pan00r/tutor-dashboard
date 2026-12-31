@@ -4,6 +4,7 @@ import {
   examInput, LIMITS, newTopic, pinLogin, ratingPatch, requestInput, seenInput, themePatch, type Rating, type StudentHome,
 } from "../../shared/schemas";
 import { berlinDay, berlinWeek } from "../../shared/time";
+import { nextLesson, upcomingExams } from "../../shared/upcoming";
 import { hmac, sameHash } from "../auth/crypto";
 import { endSession, requireStudent, startSession } from "../auth/session";
 import { addTopic, deletePhotoObjects, loadStudentData, markActive, servePhoto } from "../data";
@@ -57,8 +58,7 @@ const privateRoutes = new Hono<App>()
       db.select().from(celebrations).where(and(eq(celebrations.studentId, id), isNull(celebrations.seenAt))),
     ]);
     if (!student) throw notFound();
-    const next = data.lessons.filter((l) => l.status === "planned" && l.date >= today)
-      .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"))[0];
+    const next = nextLesson(data.lessons, today);
     // Every field is listed by hand so paid status and private notes can never slip through.
     return c.json<StudentHome>({
       nickname: student.nickname,
@@ -70,7 +70,7 @@ const privateRoutes = new Hono<App>()
       subjects: data.subjects,
       topics: data.topics,
       requests: data.requests,
-      exams: data.exams.filter((e) => e.date >= today),
+      exams: upcomingExams(data.exams, today),
       activeWeeks: weeks.length,
       activeThisWeek: weeks.some((w) => w.week === berlinWeek()),
       celebrations: unseen.map((x) => ({ id: x.id, topicId: x.topicId, rating: x.rating as Rating })),

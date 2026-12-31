@@ -5,6 +5,7 @@ import {
   type Overview, type OverviewStudent, type TutorStudent,
 } from "../../shared/schemas";
 import { berlinDay } from "../../shared/time";
+import { nextLesson, openRequests, upcomingExams } from "../../shared/upcoming";
 import { hmac, randomPin, randomToken } from "../auth/crypto";
 import { requireTutor } from "../auth/session";
 import { addTopic, deletePhotoObjects, loadStudentData, servePhoto, tutorRatingStatements } from "../data";
@@ -44,11 +45,11 @@ export const tutor = new Hono<App>()
     const result = await Promise.all(rows.map(async (s): Promise<OverviewStudent> => {
       const data = await loadStudentData(db, s.id);
       const done = data.lessons.filter((l) => l.status === "done");
-      const planned = data.lessons.filter((l) => l.status === "planned").reverse();
+      // Lessons come newest first; overdue ones are listed oldest first.
+      const overdue = data.lessons.filter((l) => l.status === "planned" && l.date < today).reverse();
       const last = done[0];
-      const next = planned.filter((l) => l.date >= today)
-        .sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? "99").localeCompare(b.time ?? "99"))[0];
-      const exam = data.exams.find((e) => e.date >= today);
+      const next = nextLesson(data.lessons, today);
+      const exam = upcomingExams(data.exams, today)[0];
       return {
         id: s.id, nickname: s.nickname, theme: s.theme, subjects: data.subjects.map((x) => x.name),
         lastLesson: last ? {
@@ -56,9 +57,9 @@ export const tutor = new Hono<App>()
           topics: data.topics.filter((t) => last.topicIds.includes(t.id)).map((t) => t.title),
         } : null,
         nextLesson: next ? { id: next.id, date: next.date, time: next.time } : null,
-        overdueLessons: planned.filter((l) => l.date < today).map((l) => ({ id: l.id, date: l.date })),
+        overdueLessons: overdue.map((l) => ({ id: l.id, date: l.date })),
         unpaidCount: done.filter((l) => !l.paid).length,
-        openRequests: data.requests.filter((r) => !r.lessonId).length,
+        openRequests: openRequests(data.requests).length,
         nextExam: exam ? { date: exam.date, subject: data.subjects.find((x) => x.id === exam.subjectId)?.name ?? "" } : null,
       };
     }));

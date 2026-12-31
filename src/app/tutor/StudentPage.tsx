@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { RATING_LABELS, type Access, type Rating, type Topic, type TutorStudent } from "../../shared/schemas";
+import { nextLesson, openRequests, upcomingExams } from "../../shared/upcoming";
 import { AddTopic } from "../student/Topics";
 import { api, useAction, useData } from "../ui/api";
 import { formatDay, relativeDay } from "../ui/format";
@@ -47,10 +48,10 @@ export function StudentPage() {
 }
 
 function Prep({ student: s }: { student: TutorStudent }) {
-  const next = s.lessons.filter((l) => l.status === "planned" && l.date >= s.today).at(-1);
+  const next = nextLesson(s.lessons, s.today);
   const last = s.lessons.find((l) => l.status === "done");
-  const open = s.requests.filter((r) => !r.lessonId);
-  const exams = s.exams.filter((e) => e.date >= s.today);
+  const open = openRequests(s.requests);
+  const exams = upcomingExams(s.exams, s.today);
   // Wackelig for either side. The colour follows that, and the label says who thinks so.
   const shaky = s.topics.filter((t) => t.tutorRating === 1 || t.studentRating === 1);
   const subject = (id: string | null) => s.subjects.find((x) => x.id === id)?.name;
