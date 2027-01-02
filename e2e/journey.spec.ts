@@ -189,8 +189,23 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await expect(student.getByText("Nur für mich")).toHaveCount(0);
   await shot(student, "student-lessons");
 
-  // Light or dark is chosen per device and survives a reload.
+  // On a laptop, neighbouring boxes on Start begin at the same height, and so do their headings.
   await student.setViewportSize({ width: 1180, height: 820 });
+  await student.getByRole("button", { name: "Start", exact: true }).click();
+  const wish = student.getByLabel("Was sollen wir nächstes Mal machen?");
+  for (const [left, right] of [
+    [student.getByRole("article"), student.getByRole("list", { name: "Deine Kartei" }).getByRole("listitem").first()],
+    [student.getByRole("heading", { name: "Was sollen wir nächstes Mal machen?" }), student.getByRole("heading", { name: "Arbeiten und Tests" })],
+    [student.locator("form").filter({ has: wish }), student.getByRole("listitem").filter({ has: student.getByRole("button", { name: /^Termin löschen/ }) })],
+  ] as const) {
+    await expect(async () => {
+      const [a, b] = [(await left.boundingBox())!, (await right.boundingBox())!];
+      expect(b.x).toBeGreaterThanOrEqual(a.x + a.width);
+      expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+    }).toPass({ timeout: 3000 });
+  }
+
+  // Light or dark is chosen per device and survives a reload.
   for (const [label, mode] of [["Dunkel", "dark"], ["Hell", "light"]] as const) {
     await student.getByRole("button", { name: "Aussehen" }).click();
     await student.getByText(label, { exact: true }).click();

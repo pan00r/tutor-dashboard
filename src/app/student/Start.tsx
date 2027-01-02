@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { LIMITS, type StudentHome } from "../../shared/schemas";
 import { openRequests } from "../../shared/upcoming";
@@ -15,20 +15,26 @@ type Props = { home: StudentHome; reload: () => Promise<void> };
 export function Start({ home, reload, ratings, onTopics }: Props & { ratings: Ratings; onTopics: () => void }) {
   return (
     <div className="k-start">
-      <div className="k-col">
-        <Deck home={home} ratings={ratings} onTopics={onTopics} />
-        <Exams home={home} reload={reload} />
-      </div>
-      <div className="k-col">
-        <div className="k-next">
+      <Deck home={home} ratings={ratings} onTopics={onTopics} />
+      <div className="k-pair">
+        <Section title={<label htmlFor="wish">Was sollen wir nächstes Mal machen?</label>}>
           <Wish home={home} reload={reload} />
           <OpenWishes home={home} reload={reload} />
-        </div>
-        <Weeks home={home} />
+        </Section>
+        <Exams home={home} reload={reload} />
       </div>
+      <Weeks home={home} />
     </div>
   );
 }
+
+/** One of two neighbours: their headings share one line, their first boxes the next. */
+const Section = ({ title, action, children }: { title: ReactNode; action?: ReactNode; children: ReactNode }) => (
+  <section>
+    <div className="k-head"><h2 className="k-h2">{title}</h2>{action}</div>
+    <div className="min-w-0">{children}</div>
+  </section>
+);
 
 function Wish({ home, reload }: Props) {
   const [text, setText] = useState("");
@@ -62,8 +68,6 @@ function Wish({ home, reload }: Props) {
   }
 
   return (
-    <section>
-      <label htmlFor="wish" className="k-h2 block">Was sollen wir nächstes Mal machen?</label>
     <form className="k-wish" onSubmit={(e) => { e.preventDefault(); void send(); }}>
       <textarea
         id="wish" className="field k-lines" required maxLength={2000} value={text} onChange={(e) => setText(e.target.value)}
@@ -101,7 +105,6 @@ function Wish({ home, reload }: Props) {
       </div>
       <p className="mt-2 text-sm text-soft">Fotografiere nur die Aufgabe, keine Namen oder Gesichter.</p>
     </form>
-    </section>
   );
 }
 
@@ -111,8 +114,8 @@ function OpenWishes({ home, reload }: Props) {
   const { busy, run } = useAction();
   if (!open.length) return null;
   return (
-    <section>
-      <h2 className="k-h2">Das steht auf der Liste</h2>
+    <section className="mt-5">
+      <h3 className="k-h3">Das steht auf der Liste</h3>
       <ul className="k-rows">
         {open.map((r) => (
           <li key={r.id} className="k-row">
@@ -157,12 +160,8 @@ function Exams({ home, reload }: Props) {
   const [remove, setRemove] = useState<string>();
   const { busy, run } = useAction();
   return (
-    <section className="k-exams">
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="k-h2">Arbeiten und Tests</h2>
-        <button type="button" className="btn btn-quiet -mt-2 -mr-3" onClick={() => setAdding(true)}>Eintragen</button>
-      </div>
-      {home.exams.length === 0 ? <p className="text-soft">Trag ein, wann du etwas schreibst. Dann üben wir rechtzeitig dafür.</p> : (
+    <Section title="Arbeiten und Tests" action={<button type="button" className="btn btn-quiet -mr-3" onClick={() => setAdding(true)}>Eintragen</button>}>
+      {home.exams.length === 0 ? <p className="k-blank">Trag ein, wann du etwas schreibst. Dann üben wir rechtzeitig dafür.</p> : (
         <ul className="k-rows">
           {home.exams.map((e) => (
             <li key={e.id} className="k-row">
@@ -186,7 +185,7 @@ function Exams({ home, reload }: Props) {
           onConfirm={() => void run(async () => { await api("DELETE", `/student/exams/${remove}`); setRemove(undefined); await reload(); })}
         />
       )}
-    </section>
+    </Section>
   );
 }
 

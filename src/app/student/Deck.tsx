@@ -7,7 +7,7 @@ import type { Ratings } from "./ratings";
 
 const RATINGS = [1, 2, 3] as const;
 
-/** A stack of topic cards above the three compartments. Drag the top card into one. */
+/** A stack of topic cards beside the three compartments, or above them on phones. Drag the top card into one. */
 export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: Ratings; onTopics: () => void }) {
   const root = useRef<HTMLElement>(null);
   const { queue, get, rate, askedCount } = ratings;
@@ -24,7 +24,7 @@ export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: 
 
   return (
     <section className="k-ask" ref={root}>
-      <div className="k-ask-head">
+      <div className="k-head">
         <h2 className="k-h2">Wie sicher bist du gerade?</h2>
         {top && <p>{queue.length === 1 ? "letzte Karte" : `noch ${plural(queue.length, "Karte", "Karten")}`}</p>}
       </div>

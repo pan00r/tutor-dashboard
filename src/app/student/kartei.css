@@ -16,18 +16,16 @@
   .k-h2 { font-size: 1.25rem; letter-spacing: -0.015em; font-weight: 600; line-height: 1.3; margin-bottom: 14px; }
   .k-empty-page { max-width: 34rem; font-size: 1.125rem; }
 
-  .k-start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px 28px; }
-  /* The wishes already sent stay under the form that sent them. */
-  .k-next { display: grid; align-content: start; gap: 20px; }
-  /* Two columns that fill independently. In one column they dissolve and the order below applies. */
-  .k-col { display: contents; }
-  .k-next { order: 1; }
-  .k-exams { order: 2; }
-  .k-weeks { order: 3; }
-  @media (min-width: 900px) { .k-start { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: start; > .k-col { display: grid; align-content: start; gap: 36px; min-width: 0; } } }
+  .k-start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .k-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 44px; margin-bottom: 10px; > .k-h2 { margin: 0; } > p { color: var(--color-soft); } }
+  .k-h3 { margin-bottom: 10px; font-size: 1.125rem; font-weight: 600; }
+  .k-blank { padding: 16px; border: 1px solid var(--color-rule); border-radius: 12px; background: var(--color-sheet); color: var(--color-soft); }
+  /* Side by side, the headings share one row and the first boxes the next. */
+  .k-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 36px 28px; > section { min-width: 0; } }
+  @media (min-width: 700px) { .k-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto; row-gap: 0; > section { display: grid; grid-row: span 2; grid-template-rows: subgrid; } } }
 
   /* The stack */
-  .k-ask-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; margin-bottom: 36px; > .k-h2 { margin: 0; } > p { color: var(--color-soft); } }
+  .k-ask > .k-head { margin-bottom: 32px; }
   .k-deck { position: relative; height: 188px; }
   .k-front {
     position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 4px; padding: 20px 24px; overflow: hidden; color: var(--color-ink);
@@ -61,6 +59,12 @@
   .k-tray small { font-size: 1.0625rem; color: var(--slot-deep); font-variant-numeric: tabular-nums; }
   .k-tray[data-over] { transform: scale(1.04); > span { box-shadow: inset 0 0 0 2.5px var(--slot-deep); } }
   .k-hint { margin-top: 12px; color: var(--color-soft); }
+  /* With room, the card stands large beside the compartments, so it is pulled sideways. */
+  @media (min-width: 700px) {
+    .k-ask { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); column-gap: 28px; > .k-head, > .k-hint { grid-column: 1 / -1; } }
+    .k-ask > .k-deck { height: auto; }
+    .k-ask > .k-trays { grid-template-columns: minmax(0, 1fr); gap: 24px; margin: 0; }
+  }
 
   .k-wish { padding: 20px 20px 14px; border: 1px solid var(--color-rule); border-radius: 14px; background: var(--color-sheet); }
   .k-lines { display: block; min-height: 120px; resize: none; field-sizing: content; max-height: 320px; }
@@ -77,6 +81,7 @@
   .k-leaf { flex: none; width: 52px; overflow: hidden; text-align: center; border-radius: 10px; background: var(--color-desk); i { display: block; font-style: normal; font-size: 0.875rem; line-height: 20px; background: var(--color-accent); color: var(--color-on-accent); } b { display: block; font-size: 1.375rem; font-weight: 600; line-height: 34px; } }
 
   .k-weeks { display: grid; gap: 14px; padding: 18px 20px 20px; border-radius: 14px; background: var(--color-note); .k-h2 { margin: 0 0 2px; } }
+  @media (min-width: 700px) { .k-weeks { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }
   .k-ticks { display: flex; flex-wrap: wrap; gap: 5px; max-width: 480px; }
   .k-ticks i { width: 22px; height: 28px; border-radius: 5px; background: var(--color-accent); transition: opacity 220ms ease, transform 280ms var(--ease-out); @starting-style { opacity: 0; transform: scale(0.8); } }
   .k-ticks i[data-open] { background: none; box-shadow: inset 0 0 0 2px var(--color-edge); }
