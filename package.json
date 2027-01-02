@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/init-local.mjs && wrangler d1 migrations apply DB --local && vite",
+    "prototype": "vite --config prototypes/student-page/vite.config.ts",
     "build": "vite build",
     "typecheck": "wrangler types --include-runtime=true >/dev/null && tsc --noEmit",
     "lint": "eslint .",
