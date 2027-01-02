@@ -76,9 +76,9 @@ const lockText = (on: boolean) => document.documentElement.toggleAttribute("data
  * down scrolls the page; pulling the card sideways or holding it still picks it up.
  * `onStart` and `onEnd` frame every drag that picked a card up; `onEnd` comes after `onDrop`.
  */
-export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0, enabled = () => true }: {
+export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0 }: {
   targets: () => HTMLElement[]; onDrop: (target: HTMLElement, card: HTMLElement) => void;
-  onStart?: () => void; onEnd?: () => void; tilt?: number; enabled?: () => boolean;
+  onStart?: () => void; onEnd?: () => void; tilt?: number;
 }) {
   const drag = useRef<Drag>(undefined);
 
@@ -135,7 +135,7 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0, enabled = (
 
   return {
     onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (drag.current || e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest("button") || !enabled()) return;
+      if (drag.current || e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest("button")) return;
       const card = e.currentTarget;
       const d: Drag = {
         id: e.pointerId, card, release: new AbortController(), on: false,

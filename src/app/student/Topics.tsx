@@ -1,8 +1,8 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { RATING_LABELS, type Rating, type StudentHome, type Subject, type Topic } from "../../shared/schemas";
 import { api, useAction } from "../ui/api";
 import { Rich } from "../ui/kit";
-import { useDrag, useFlip } from "./motion";
+import { calm, dropInto, keyRating, useDrag, useFlip } from "./motion";
 import type { Ratings } from "./ratings";
 
 type Props = { home: StudentHome; reload: () => Promise<void>; ratings: Ratings };
@@ -26,38 +26,79 @@ export function Topics({ home, reload, ratings }: Props) {
   );
 }
 
+/** Cards of one subject and the compartments they go into: by dragging, with keys 1 to 3, or with the arrows. */
 function Box({ subject, topics, ratings, reload }: { subject: Subject; topics: Topic[] } & Omit<Props, "home">) {
   const root = useRef<HTMLDivElement>(null);
+  const dock = useRef<HTMLDivElement>(null);
   const capture = useFlip(root);
+  const after = useRef<{ focus?: string; fade?: string; stay?: boolean }>({});
+  const keysId = useId();
+  const [said, setSaid] = useState("");
+  const fresh = topics.filter((t) => ratings.get(t) === null);
   const slots = () => [...root.current!.querySelectorAll<HTMLElement>("[data-slot]")];
-  const move = (topic: Topic, rating: Rating) => {
+  const docked = () => dock.current!.hasAttribute("data-on");
+
+  useLayoutEffect(() => {
+    const { focus, fade, stay } = after.current;
+    after.current = {};
+    const find = (id: string) => root.current!.querySelector<HTMLElement>(`[data-flip="${id}"]`);
+    if (fade && !calm()) find(fade)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: "ease-out" });
+    if (focus) find(focus)?.focus({ preventScroll: stay });
+  });
+
+  const move = (topic: Topic, rating: Rating, then: typeof after.current = {}) => {
     if (ratings.get(topic) === rating) return;
     capture();
+    after.current = then;
     ratings.rate(topic, rating);
+    setSaid(`${topic.title} liegt jetzt bei ${RATING_LABELS[rating]}.`);
   };
   const drag = useDrag({
-    targets: slots,
-    onDrop: (slot, card) => {
-      const topic = topics.find((t) => t.id === card.dataset.flip);
-      if (topic) move(topic, Number(slot.dataset.rating) as Rating);
+    targets: () => (docked() ? [...dock.current!.children] as HTMLElement[] : slots()),
+    onStart() {
+      const all = slots().map((el) => el.getBoundingClientRect());
+      const inReach = all.every((r) => Math.abs(r.top - all[0]!.top) < 2 && r.top < innerHeight - 90 && r.bottom > 90);
+      dock.current!.toggleAttribute("data-on", !inReach);
     },
-    // Stacked compartments scroll with the finger instead; the arrows still work there.
-    enabled: () => { const [a, b] = slots(); return a!.offsetTop === b!.offsetTop; },
+    onEnd: () => dock.current?.removeAttribute("data-on"),
+    onDrop(slot, card) {
+      const topic = topics.find((t) => t.id === card.dataset.flip);
+      const rating = Number(slot.dataset.rating) as Rating;
+      if (!topic || ratings.get(topic) === rating) return;
+      if (!docked()) return move(topic, rating);
+      // A copy drops into the bar. The card itself does not travel, it fades in at its new place.
+      dropInto(card, slot);
+      delete card.dataset.flip;
+      move(topic, rating, { fade: topic.id });
+    },
   });
-  const fresh = topics.filter((t) => ratings.get(t) === null);
+  // "application" makes screen readers pass the digits on instead of using them to jump between headings.
+  const sortable = (topic: Topic) => ({
+    ...drag, className: "k-card", tabIndex: 0, "data-flip": topic.id,
+    role: "application", "aria-roledescription": "Karte", "aria-describedby": keysId,
+    "aria-label": topic.tutorRating ? `${topic.title}, Nachhilfe: ${RATING_LABELS[topic.tutorRating]}` : topic.title,
+    onKeyDown(e: KeyboardEvent<HTMLElement>) {
+      const rating = keyRating(e);
+      if (!rating) return;
+      const at = fresh.indexOf(topic);
+      const next = at < 0 ? undefined : fresh[at + 1] ?? fresh.find((t) => t !== topic);
+      move(topic, rating, { focus: (next ?? topic).id });
+    },
+  });
+  // A tap must not scroll the page to the card, a key press may.
+  const step = (topic: Topic, rating: Rating, tapped: boolean) => move(topic, rating, { focus: topic.id, stay: tapped });
 
   return (
     <div ref={root}>
       <section className="k-fresh">
         <h2 className="k-h2">{fresh.length ? "Noch nicht einsortiert" : topics.length ? "Alles einsortiert" : "Leg hier dein erstes Thema an"}</h2>
-        {fresh.length > 0 && <p>Tipp an, wie sicher du bist<span>, oder zieh die Karte in ein Fach</span>.</p>}
+        {fresh.length > 0 && <p><span>Zieh die Karte in ein Fach.</span><span>Halt die Karte kurz fest und zieh sie in ein Fach.</span></p>}
         <ul>
           {fresh.map((t) => (
-            <li key={t.id} data-flip={t.id} className="k-card" {...drag}>
-              <p><Rich text={t.title} /></p>
-              <Tutor topic={t} />
-              <div role="group" aria-label={`Deine Einschätzung zu ${t.title}`} className="k-sort">
-                {RATINGS.map((r) => <button key={r} type="button" data-rating={r} onClick={() => move(t, r)}>{RATING_LABELS[r]}</button>)}
+            <li key={t.id}>
+              <div {...sortable(t)}>
+                <p><Rich text={t.title} /></p>
+                <Tutor topic={t} />
               </div>
             </li>
           ))}
@@ -72,13 +113,15 @@ function Box({ subject, topics, ratings, reload }: { subject: Subject; topics: T
               <h3>{RATING_LABELS[r]} <span>{here.length}</span></h3>
               <ul>
                 {here.map((t) => (
-                  <li key={t.id} data-flip={t.id} className="k-card" {...drag}>
-                    <p><Rich text={t.title} /></p>
-                    <div className="k-foot">
-                      <Tutor topic={t} />
-                      <div className="ml-auto flex">
-                        <Step topic={t} back to={r - 1} onMove={move} />
-                        <Step topic={t} to={r + 1} onMove={move} />
+                  <li key={t.id}>
+                    <div {...sortable(t)}>
+                      <p><Rich text={t.title} /></p>
+                      <div className="k-foot">
+                        <Tutor topic={t} />
+                        <div className="ml-auto flex">
+                          <Step topic={t} back to={r - 1} onMove={step} />
+                          <Step topic={t} to={r + 1} onMove={step} />
+                        </div>
                       </div>
                     </div>
                   </li>
@@ -89,16 +132,20 @@ function Box({ subject, topics, ratings, reload }: { subject: Subject; topics: T
           );
         })}
       </div>
+      {/* Comes up at the bottom edge during a drag, unless all three compartments are in reach. */}
+      <div ref={dock} className="k-dock" aria-hidden>{RATINGS.map((r) => <div key={r} data-rating={r}>{RATING_LABELS[r]}</div>)}</div>
+      <p id={keysId} hidden>Drück 1 für wackelig, 2 für okay oder 3 für sitzt.</p>
+      <p className="sr-only" aria-live="polite">{said}</p>
     </div>
   );
 }
 
 const Tutor = ({ topic }: { topic: Topic }) => topic.tutorRating && <small data-rating={topic.tutorRating}>Nachhilfe: {RATING_LABELS[topic.tutorRating]}</small>;
 
-function Step({ topic, to, back = false, onMove }: { topic: Topic; to: number; back?: boolean; onMove: (t: Topic, r: Rating) => void }) {
+function Step({ topic, to, back = false, onMove }: { topic: Topic; to: number; back?: boolean; onMove: (t: Topic, r: Rating, tapped: boolean) => void }) {
   const target = RATINGS.find((r) => r === to);
   return (
-    <button type="button" className="k-step" disabled={!target} aria-label={target ? `${topic.title} auf ${RATING_LABELS[target]}` : "Weiter geht es nicht"} onClick={() => target && onMove(topic, target)}>
+    <button type="button" className="k-step" disabled={!target} aria-label={target ? `${topic.title} auf ${RATING_LABELS[target]}` : "Weiter geht es nicht"} onClick={(e) => target && onMove(topic, target, e.detail > 0)}>
       <svg viewBox="0 0 16 16" className="icon" aria-hidden><path d={back ? "M10 3L5 8l5 5" : "M6 3l5 5-5 5"} /></svg>
     </button>
   );
