@@ -142,9 +142,10 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   const compartment = (name: string) => student.getByRole("list", { name: "Deine Kartei" }).getByRole("listitem").filter({ hasText: name });
   const selected = () => student.evaluate(() => getSelection()!.toString());
   /** Pulls a card by its title and checks on the way that it stays under the pointer. */
-  const drag = async (card: Locator, to: { x: number; y: number }) => {
-    await card.hover(); // waits until it lies still
+  const drag = async (card: Locator, target: Locator | { x: number; y: number }) => {
+    await card.hover(); // waits until it lies still, and may scroll, so everything is measured after it
     const from = await middle(card);
+    const to = "x" in target ? target : await middle(target);
     await student.mouse.move(from.x, from.y);
     await student.mouse.down();
     await student.mouse.move(to.x, to.y, { steps: 12 });
@@ -157,10 +158,40 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
     expect(await selected()).toBe("");
     await student.mouse.up();
   };
-  await drag(title("Brüche kürzen"), await middle(compartment("okay")));
+  await title("Hallo Fuchs").dblclick();
+  expect(await selected()).not.toBe("");
+  await drag(title("Brüche kürzen"), compartment("okay"));
   await expect(title("Prozentrechnung")).toBeVisible();
   await expect(compartment("okay")).toContainText("1 Karte");
   expect(await selected()).toBe("");
+
+  // Dropped beside the compartments, a card goes back to its place. Tapping a compartment does nothing.
+  await title("Prozentrechnung").hover();
+  const place = await middle(title("Prozentrechnung"));
+  await drag(title("Prozentrechnung"), { x: 900, y: 120 });
+  await expect.poll(() => middle(title("Prozentrechnung"))).toEqual(place);
+  await compartment("sitzt").tap();
+  await compartment("sitzt").click();
+  await expect(compartment("sitzt")).toContainText("0 Karten");
+  await expect(title("Prozentrechnung")).toBeVisible();
+
+  // Digits in a field stay digits, and its text can be selected. On a focused card they sort it.
+  const wish = student.getByLabel("Was sollen wir nächstes Mal machen?");
+  await wish.click();
+  await student.keyboard.type("Aufgabe 123");
+  await expect(wish).toHaveValue("Aufgabe 123");
+  await wish.dblclick({ position: { x: 30, y: 24 } });
+  expect(await selected()).toContain("Aufgabe");
+  await wish.fill("");
+  await expect(title("Prozentrechnung")).toBeVisible();
+  await expect(card("Prozentrechnung")).toHaveAccessibleDescription(/1 für wackelig, 2 für okay.* 3 für sitzt/);
+  await card("Prozentrechnung").press("3");
+  await expect(compartment("sitzt")).toContainText("1 Karte");
+  await expect(student.getByText("Prozentrechnung liegt jetzt bei sitzt.")).toBeAttached();
+  await expect(card("Dreisatz")).toBeFocused();
+  await student.keyboard.press("1");
+  await expect(title("Alle Karten sind einsortiert")).toBeVisible();
+  await expect(student.getByRole("button", { name: "Kartei ansehen" })).toBeFocused();
 
   // On Themen, swiping through a list on a phone scrolls and picks nothing up, however long it takes.
   await student.setViewportSize({ width: 375, height: 740 });
@@ -187,7 +218,7 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await student.setViewportSize({ width: 1180, height: 820 });
   await drag(card("Kräfte"), { x: 20, y: 30 });
   await expect(unsorted.getByRole("listitem")).toHaveCount(4);
-  await drag(card("Kräfte"), await middle(box("sitzt")));
+  await drag(card("Kräfte"), box("sitzt"));
   await expect(box("sitzt").getByText("Kräfte")).toBeVisible();
   expect(await selected()).toBe("");
 
