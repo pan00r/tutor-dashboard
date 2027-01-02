@@ -284,7 +284,8 @@ Every switch between views or states is one segmented control (`.seg`): a track 
 ### The card box (signature)
 - **Deck:** one large topic card with the next two behind it, beside the three compartments. Drag the top card into one, or focus it and press 1, 2 or 3. It shrinks to half size while dragged so the compartments stay visible.
 - **Compartments:** a coloured front panel with card edges behind it, one per filled slot up to three. Places to drop a card, not buttons: they light up under a card and do nothing when tapped.
-- **Box:** all cards in three coloured columns, with arrow buttons on each. Unsorted cards lie above it and show only the topic and the tutor's rating. Every card can be dragged into a column, or sorted with 1, 2 and 3 while it has focus.
+- **Box:** all cards in three coloured columns, with arrow buttons on each. Unsorted cards lie above it and show only the topic and the tutor's rating. Every card can be dragged into a column, or sorted with 1, 2 and 3 while it has focus. On phones, swiping scrolls, and holding a card or pulling it sideways picks it up.
+- **Dock:** a bar with the three compartments. It comes up at the bottom edge during a drag when they are not all in reach, and goes away after the drop.
 - **Blank card:** the last place among the unsorted cards, with a dashed border and no shadow. It names its subject ("Neues Thema in Mathe"), and what is written on it becomes an unsorted card. It is always there, also when everything is sorted.
 - **Weeks:** one accent tick per active week and an outlined one for a week still open.
 - **Celebration:** cards land, get a rating stamp, confetti bursts. Only after a tutor's rating goes up.

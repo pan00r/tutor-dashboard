@@ -43,7 +43,7 @@ The toolbar also has a view switcher (bottom left): it opens any student's page 
 - Plain and professional: neutral grey surfaces, thin borders, set in Geist, in light and dark. The one accent is the colour a student chose (`students.theme`, `THEMES` in `schemas.ts`). `data-theme` sets it: on `<html>` for students, around each student's card and pages for the tutor, whose own interface stays grey. `--color-note`, a tint of it, marks the student's wishes and card header.
 - Light or dark is `data-mode` on `<html>`, chosen per device and following the system until then. `public/mode.js` sets it before the first paint, `src/app/ui/mode.tsx` changes it. Use the colour tokens, never fixed colours, so both work.
 - The student page is a card box (Kartei). Each rating has one compartment colour, set by `data-rating` as `--slot` and `--slot-deep`; `Marked` shows a topic on that colour. Tokens are in `src/app/ui/styles.css`, the student page in `src/app/student/kartei.css`.
-- Students use tablets and laptops: design for 1180x820 and 820x1180 first, and keep phones working. Everything that can be dragged also works with the keyboard: 1, 2 and 3 sort the focused card. `src/app/student/motion.ts` holds drag, the drop into a compartment, and `useFlip`.
+- Students use tablets and laptops: design for 1180x820 and 820x1180 first, and keep phones working. Everything that can be dragged also works with the keyboard: 1, 2 and 3 sort the focused card. `src/app/student/motion.ts` holds drag, the number keys, the drop into a compartment, and `useFlip`.
 - Motion confirms or explains something: presses, dialogs, tab changes, cards moving between compartments, and the celebration. Reduced motion is respected.
 
 ## Agent skills
