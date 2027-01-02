@@ -45,3 +45,17 @@ The toolbar also has a view switcher (bottom left): it opens any student's page 
 - The student page is a card box (Kartei). Each rating has one compartment colour, set by `data-rating` as `--slot` and `--slot-deep`; `Marked` shows a topic on that colour. Tokens are in `src/app/ui/styles.css`, the student page in `src/app/student/kartei.css`.
 - Students use tablets and laptops: design for 1180x820 and 820x1180 first, and keep phones working. Everything that can be dragged also has a button. `src/app/student/motion.ts` holds drag, the drop into a compartment, and `useFlip`.
 - Motion confirms or explains something: presses, dialogs, tab changes, cards moving between compartments, and the celebration. Reduced motion is respected.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as GitHub issues in `pan00r/tutor-dashboard`, which is public. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels, each named after its role. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.
