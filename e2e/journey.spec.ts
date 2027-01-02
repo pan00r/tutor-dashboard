@@ -12,6 +12,25 @@ const middle = async (el: Locator) => {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
+/** A finger on the glass: real touch events, so the browser decides itself whether a movement scrolls. */
+const touch = async (page: Page) => {
+  const cdp = await page.context().newCDPSession(page);
+  let at = { x: 0, y: 0 };
+  const send = (type: "touchStart" | "touchMove" | "touchEnd") => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [at] });
+  return {
+    down: async (point: { x: number; y: number }) => { at = point; await send("touchStart"); },
+    move: async (to: { x: number; y: number }) => {
+      const from = at;
+      for (let i = 1; i <= 12; i++) {
+        at = { x: from.x + ((to.x - from.x) * i) / 12, y: from.y + ((to.y - from.y) * i) / 12 };
+        await send("touchMove");
+        await page.waitForTimeout(16);
+      }
+    },
+    up: () => send("touchEnd"),
+  };
+};
+
 /** A 2400 px PNG drawn in the page, to prove photos get shrunk and converted. */
 const bigPhoto = async (page: Page) => Buffer.from(await page.evaluate(() => {
   const canvas = document.createElement("canvas");
@@ -86,7 +105,19 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await student.getByRole("button", { name: "Themen" }).click();
   await student.getByLabel("Neues Thema").first().fill("Lineare Gleichungen");
   await student.getByRole("button", { name: "Hinzufügen" }).first().click();
-  await student.getByRole("group", { name: /Lineare Gleichungen/ }).getByRole("button", { name: "wackelig" }).click();
+  // On a phone the student holds the card, and all three compartments come into reach without scrolling.
+  const finger = await touch(student);
+  const card = (name: string) => student.getByRole("listitem").filter({ hasText: name });
+  await expect(card("Lineare Gleichungen")).toBeVisible();
+  await expect(card("Lineare Gleichungen").getByRole("button")).toHaveCount(0);
+  await expect(student.getByText("Halt die Karte kurz fest und zieh sie in ein Fach.")).toBeVisible();
+  await card("Lineare Gleichungen").scrollIntoViewIfNeeded();
+  await finger.down(await middle(card("Lineare Gleichungen")));
+  for (const name of ["wackelig", "okay", "sitzt"]) await expect(student.getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
+  await student.waitForTimeout(250);
+  await finger.move(await middle(student.getByText("wackelig", { exact: true })));
+  await shot(student, "phone-drag");
+  await finger.up();
   await expect(student.getByRole("button", { name: "Lineare Gleichungen auf okay" })).toBeVisible();
   await student.getByRole("button", { name: "Start" }).click();
   await student.getByRole("button", { name: "Eintragen" }).click();
@@ -130,6 +161,59 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await expect(title("Prozentrechnung")).toBeVisible();
   await expect(compartment("okay")).toContainText("1 Karte");
   expect(await selected()).toBe("");
+
+  // On Themen, swiping through a list on a phone scrolls and picks nothing up, however long it takes.
+  await student.setViewportSize({ width: 375, height: 740 });
+  await student.getByRole("button", { name: "Themen" }).click();
+  await student.getByRole("button", { name: "Physik" }).click();
+  for (const name of ["Kräfte", "Energie", "Optik", "Wärme"]) {
+    await student.getByLabel("Neues Thema").first().fill(name);
+    await student.getByRole("button", { name: "Hinzufügen" }).first().click();
+    await expect(card(name)).toBeVisible();
+  }
+  const box = (name: string) => student.locator("section").filter({ has: student.getByRole("heading", { name, exact: false }) });
+  const unsorted = box("Noch nicht einsortiert");
+  await student.evaluate(() => scrollTo(0, 0));
+  const start = await middle(card("Energie"));
+  await finger.down(start);
+  await finger.move({ x: start.x, y: start.y - 250 });
+  await student.waitForTimeout(400);
+  await expect(student.getByText("okay", { exact: true })).not.toBeInViewport();
+  await finger.up();
+  expect(await student.evaluate(() => scrollY)).toBeGreaterThan(100);
+  await expect(unsorted.getByRole("listitem")).toHaveCount(4);
+
+  // On a laptop: dropping outside changes nothing, and no text is selected.
+  await student.setViewportSize({ width: 1180, height: 820 });
+  await drag(card("Kräfte"), { x: 20, y: 30 });
+  await expect(unsorted.getByRole("listitem")).toHaveCount(4);
+  await drag(card("Kräfte"), await middle(box("sitzt")));
+  await expect(box("sitzt").getByText("Kräfte")).toBeVisible();
+  expect(await selected()).toBe("");
+
+  // Keys sort the focused card and go on with the next unsorted one. After the last they stay with the card.
+  await expect(card("Energie")).toHaveAccessibleDescription(/Taste 1 für wackelig, 2 für okay, 3 für sitzt/);
+  await card("Energie").focus();
+  await student.keyboard.press("1");
+  await expect(box("wackelig").getByText("Energie")).toBeVisible();
+  await expect(student.getByText("Energie liegt jetzt bei wackelig.")).toBeAttached();
+  await expect(card("Optik")).toBeFocused();
+  await student.keyboard.press("2");
+  await expect(card("Wärme")).toBeFocused();
+  await student.keyboard.press("3");
+  await expect(box("sitzt").getByText("Wärme")).toBeVisible();
+  await expect(card("Wärme")).toBeFocused();
+  await expect(unsorted).toHaveCount(0);
+
+  // Only the card itself listens, not a button on it. The arrows still move it.
+  await student.keyboard.press("Tab");
+  await expect(student.getByRole("button", { name: "Wärme auf okay" })).toBeFocused();
+  await student.keyboard.press("1");
+  await expect(box("sitzt").getByText("Wärme")).toBeVisible();
+  await student.keyboard.press("Enter");
+  await expect(box("okay").getByText("Wärme")).toBeVisible();
+  await expect(card("Wärme")).toBeFocused();
+  await student.getByRole("button", { name: "Start" }).click();
 
   // Tutor prepares, logs two lessons, and raises the rating.
   await page.reload();
