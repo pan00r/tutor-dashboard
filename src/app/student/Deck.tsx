@@ -1,26 +1,48 @@
-import { useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { RATING_LABELS, type Rating, type StudentHome } from "../../shared/schemas";
 import { plural } from "../ui/format";
 import { Rich } from "../ui/kit";
-import { dropInto, useDrag } from "./motion";
+import { dropInto, keyRating, useDrag } from "./motion";
 import type { Ratings } from "./ratings";
 
 const RATINGS = [1, 2, 3] as const;
 
-/** A stack of topic cards above the three compartments. Drag the top card into one. */
+/** A stack of topic cards above the three compartments. Drag the top card into one, or focus it and press 1, 2 or 3. */
 export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: Ratings; onTopics: () => void }) {
   const root = useRef<HTMLElement>(null);
+  const keysId = useId();
+  const byKey = useRef(false);
+  const [sorted, setSorted] = useState("");
   const { queue, get, rate, askedCount } = ratings;
   const top = queue[0];
   const trays = () => [...root.current!.querySelectorAll<HTMLElement>(".k-tray")];
+  const front = () => root.current!.querySelector<HTMLElement>('.k-front[data-pos="0"]');
+
+  // Sorting by key goes on with the next card, and ends on the button that replaces the last one.
+  useLayoutEffect(() => {
+    if (!byKey.current) return;
+    byKey.current = false;
+    (front() ?? root.current!.querySelector<HTMLElement>(".k-done button"))?.focus();
+  });
 
   function put(rating: Rating) {
     if (!top) return;
-    const card = root.current!.querySelector<HTMLElement>('.k-front[data-pos="0"]');
+    const card = front();
     if (card) dropInto(card, trays()[rating - 1]!);
+    setSorted(`${top.title} liegt jetzt bei ${RATING_LABELS[rating]}.`);
     rate(top, rating);
   }
   const drag = useDrag({ targets: trays, tilt: 0.03, onDrop: (tray) => put(Number(tray.dataset.rating) as Rating) });
+  // "application" makes screen readers pass the digits on instead of using them to jump between headings.
+  const sortable = (label: string) => ({
+    ...drag, tabIndex: 0, role: "application", "aria-roledescription": "Karte", "aria-label": label, "aria-describedby": keysId,
+    onKeyDown(e: KeyboardEvent<HTMLElement>) {
+      const rating = keyRating(e);
+      if (!rating) return;
+      byKey.current = true;
+      put(rating);
+    },
+  });
 
   return (
     <section className="k-ask" ref={root}>
@@ -29,12 +51,15 @@ export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: 
         {top && <p>{queue.length === 1 ? "letzte Karte" : `noch ${plural(queue.length, "Karte", "Karten")}`}</p>}
       </div>
       <div className="k-deck">
-        {queue.slice(0, 3).map((t, i) => (
-          <article key={t.id} className="k-front" data-pos={i} aria-hidden={i > 0} {...(i === 0 ? drag : {})}>
-            <p>{home.subjects.find((s) => s.id === t.subjectId)?.name}</p>
-            <h3><Rich text={t.title} /></h3>
-          </article>
-        ))}
+        {queue.slice(0, 3).map((t, i) => {
+          const subject = home.subjects.find((s) => s.id === t.subjectId)?.name;
+          return (
+            <article key={t.id} className="k-front" data-pos={i} aria-hidden={i > 0} {...(i === 0 ? sortable(`${subject}: ${t.title}`) : {})}>
+              <p>{subject}</p>
+              <h3><Rich text={t.title} /></h3>
+            </article>
+          );
+        })}
         {!top && (
           <div className="k-front k-done">
             <h3>{home.topics.length ? "Alle Karten sind einsortiert" : "Noch keine Karten"}</h3>
@@ -55,7 +80,8 @@ export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: 
         })}
       </ul>
       <p className="k-hint">{top ? "Zieh die Karte in ein Fach." : "\u00a0"}</p>
-      <p className="sr-only" aria-live="polite">{top ? `Nächste Karte: ${top.title}` : "Alle Karten sind einsortiert."}</p>
+      <p id={keysId} hidden>Drück 1 für wackelig, 2 für okay oder 3 für sitzt.</p>
+      <div className="sr-only" aria-live="polite" aria-atomic><p>{sorted}</p><p>{top ? `Nächste Karte: ${top.title}` : "Alle Karten sind einsortiert."}</p></div>
     </section>
   );
 }
