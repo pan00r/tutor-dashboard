@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { RATING_LABELS, type Rating, type StudentHome, type Topic } from "../../shared/schemas";
 import { api, useAction } from "../ui/api";
 import { Rich } from "../ui/kit";
@@ -35,6 +35,7 @@ function Box({ topics, ratings }: { topics: Topic[]; ratings: Ratings }) {
   const dock = useRef<HTMLDivElement>(null);
   const capture = useFlip(root);
   const after = useRef<{ focus?: string; fade?: string; stay?: boolean }>({});
+  const keysId = useId();
   const [said, setSaid] = useState("");
   const fresh = topics.filter((t) => ratings.get(t) === null);
   const slots = () => [...root.current!.querySelectorAll<HTMLElement>("[data-slot]")];
@@ -74,8 +75,11 @@ function Box({ topics, ratings }: { topics: Topic[]; ratings: Ratings }) {
       move(topic, rating, { fade: topic.id });
     },
   });
+  // "application" makes screen readers pass the digits on instead of using them to jump between headings.
   const sortable = (topic: Topic) => ({
-    ...drag, className: "k-card", tabIndex: 0, "data-flip": topic.id, "aria-describedby": "keys",
+    ...drag, className: "k-card", tabIndex: 0, "data-flip": topic.id,
+    role: "application", "aria-roledescription": "Karte", "aria-describedby": keysId,
+    "aria-label": topic.tutorRating ? `${topic.title}, Nachhilfe: ${RATING_LABELS[topic.tutorRating]}` : topic.title,
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
       const rating = keyRating(e);
       if (!rating) return;
@@ -95,9 +99,11 @@ function Box({ topics, ratings }: { topics: Topic[]; ratings: Ratings }) {
           <p><span>Zieh die Karte in ein Fach.</span><span>Halt die Karte kurz fest und zieh sie in ein Fach.</span></p>
           <ul>
             {fresh.map((t) => (
-              <li key={t.id} {...sortable(t)}>
-                <p><Rich text={t.title} /></p>
-                <Tutor topic={t} />
+              <li key={t.id}>
+                <div {...sortable(t)}>
+                  <p><Rich text={t.title} /></p>
+                  <Tutor topic={t} />
+                </div>
               </li>
             ))}
           </ul>
@@ -111,13 +117,15 @@ function Box({ topics, ratings }: { topics: Topic[]; ratings: Ratings }) {
               <h3>{RATING_LABELS[r]} <span>{here.length}</span></h3>
               <ul>
                 {here.map((t) => (
-                  <li key={t.id} {...sortable(t)}>
-                    <p><Rich text={t.title} /></p>
-                    <div className="k-foot">
-                      <Tutor topic={t} />
-                      <div className="ml-auto flex">
-                        <Step topic={t} back to={r - 1} onMove={step} />
-                        <Step topic={t} to={r + 1} onMove={step} />
+                  <li key={t.id}>
+                    <div {...sortable(t)}>
+                      <p><Rich text={t.title} /></p>
+                      <div className="k-foot">
+                        <Tutor topic={t} />
+                        <div className="ml-auto flex">
+                          <Step topic={t} back to={r - 1} onMove={step} />
+                          <Step topic={t} to={r + 1} onMove={step} />
+                        </div>
                       </div>
                     </div>
                   </li>
@@ -130,7 +138,7 @@ function Box({ topics, ratings }: { topics: Topic[]; ratings: Ratings }) {
       </div>
       {/* Comes up at the bottom edge during a drag, unless all three compartments are in reach. */}
       <div ref={dock} className="k-dock" aria-hidden>{RATINGS.map((r) => <div key={r} data-rating={r}>{RATING_LABELS[r]}</div>)}</div>
-      <p id="keys" hidden>Zum Einsortieren: Taste 1 für wackelig, 2 für okay, 3 für sitzt.</p>
+      <p id={keysId} hidden>Drück 1 für wackelig, 2 für okay oder 3 für sitzt.</p>
       <p className="sr-only" aria-live="polite">{said}</p>
     </div>
   );

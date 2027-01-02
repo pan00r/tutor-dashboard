@@ -107,7 +107,7 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await student.getByRole("button", { name: "Hinzufügen" }).first().click();
   // On a phone the student holds the card, and all three compartments come into reach without scrolling.
   const finger = await touch(student);
-  const card = (name: string) => student.getByRole("listitem").filter({ hasText: name });
+  const card = (name: string) => student.getByRole("application", { name });
   await expect(card("Lineare Gleichungen")).toBeVisible();
   await expect(card("Lineare Gleichungen").getByRole("button")).toHaveCount(0);
   await expect(student.getByText("Halt die Karte kurz fest und zieh sie in ein Fach.")).toBeVisible();
@@ -192,7 +192,7 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   expect(await selected()).toBe("");
 
   // Keys sort the focused card and go on with the next unsorted one. After the last they stay with the card.
-  await expect(card("Energie")).toHaveAccessibleDescription(/Taste 1 für wackelig, 2 für okay, 3 für sitzt/);
+  await expect(card("Energie")).toHaveAccessibleDescription(/1 für wackelig, 2 für okay.* 3 für sitzt/);
   await card("Energie").focus();
   await student.keyboard.press("1");
   await expect(box("wackelig").getByText("Energie")).toBeVisible();
