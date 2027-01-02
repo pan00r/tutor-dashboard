@@ -115,6 +115,8 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0, enabled = (
     d.y = Math.max(r.top, Math.min(r.bottom, d.y));
     // Shrinking and tilting happen around the spot that was grabbed.
     d.card.style.transformOrigin = `${d.x - r.left}px ${d.y - r.top}px`;
+    // Text marked earlier would show up again after the drop.
+    getSelection()?.removeAllRanges();
     d.card.setAttribute("data-dragging", "");
     onStart?.();
   };
@@ -174,8 +176,10 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0, enabled = (
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
       if (d.on) {
-        const idle = e.timeStamp - d.t > 80;
-        const target = hit(e.clientX, e.clientY) ?? (idle ? undefined : hit(e.clientX + d.vx * 160, e.clientY + d.vy * 160));
+        let target = hit(e.clientX, e.clientY);
+        // A flick goes on for 160 ms. If that overshoots, the last place on its way counts.
+        const flicked = e.timeStamp - d.t <= 80;
+        for (let ms = 160; flicked && !target && ms > 0; ms -= 20) target = hit(e.clientX + d.vx * ms, e.clientY + d.vy * ms);
         if (target) onDrop(target, d.card);
       }
       settle(d);
