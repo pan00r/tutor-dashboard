@@ -254,6 +254,28 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   expect(await student.evaluate(() => scrollY)).toBeGreaterThan(100);
   await expect(unsorted("Physik")).toHaveCount(4);
 
+  // A tablet does the same: a swipe scrolls, and a card held briefly can be pulled straight down.
+  await student.setViewportSize({ width: 1180, height: 600 });
+  await student.evaluate(() => scrollTo(0, 0));
+  await expect(student.getByText("Halt die Karte kurz fest und zieh sie in ein Fach.")).toBeVisible();
+  const held = await middle(card("Energie"));
+  await finger.down(held);
+  await finger.move({ x: held.x, y: held.y - 150 });
+  await finger.up();
+  expect(await student.evaluate(() => scrollY)).toBeGreaterThan(50);
+  await expect(unsorted("Physik")).toHaveCount(4);
+  await student.setViewportSize({ width: 1180, height: 820 });
+  await student.evaluate(() => scrollTo(0, 0));
+  const pulled = await middle(card("Energie"));
+  await finger.down(pulled);
+  await expect(card("Energie")).toHaveAttribute("data-dragging");
+  await finger.move({ x: pulled.x, y: pulled.y + 60 });
+  await expect(card("Energie")).toHaveAttribute("data-dragging");
+  expect(await student.evaluate(() => scrollY)).toBe(0);
+  await finger.move(pulled);
+  await finger.up();
+  await expect(unsorted("Physik")).toHaveCount(4);
+
   // On a laptop: dropping outside changes nothing, and no text is selected.
   await student.setViewportSize({ width: 1180, height: 820 });
   await drag(card("Kräfte"), { x: 20, y: 30 });

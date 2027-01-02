@@ -128,9 +128,8 @@
     .k-box { align-items: stretch; }
     .k-fresh > ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
-  /* Pulling a new card downwards is the whole point, so it must not scroll the page. Phones are too low for that. */
-  @media (min-width: 700px) and (min-height: 600px) { .k-fresh .k-card { touch-action: none; } }
-  @media (pointer: coarse) and (max-width: 699px), (pointer: coarse) and (max-height: 599px) { .k-fresh > p { span { display: none; } span + span { display: inline; } } }
+  /* Under a finger a swipe scrolls the page, so the card has to be held first. */
+  @media (pointer: coarse) { .k-fresh > p { span { display: none; } span + span { display: inline; } } }
 
   .k-lessons { display: grid; gap: 14px; max-width: 880px; }
   .k-when { h2 { font-size: 1.125rem; font-weight: 600; } p { color: var(--color-soft); } }
