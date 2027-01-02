@@ -87,7 +87,6 @@
   .k-ticks i[data-open] { background: none; box-shadow: inset 0 0 0 2px var(--color-edge); }
 
   /* The open box */
-  .k-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; form { flex: 0 1 380px; min-width: 0; } }
   .k-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .k-box > section { min-width: 0; padding: 14px 12px 12px; border-radius: 14px; background: color-mix(in oklab, var(--slot) 55%, var(--color-desk)); box-shadow: inset 0 0 0 0 var(--slot-deep); transition: box-shadow 140ms ease; > h3 { display: flex; justify-content: space-between; padding: 0 8px 10px; font-size: 1.1875rem; font-weight: 600; span { font-weight: 400; color: var(--slot-deep); font-variant-numeric: tabular-nums; } } ul { display: grid; gap: 8px; } }
   .k-box > section[data-over] { box-shadow: inset 0 0 0 2.5px var(--slot-deep); }
@@ -105,9 +104,16 @@
   .k-step:disabled { opacity: 0.22; pointer-events: none; }
   .k-none { padding: 20px 12px; border: 1.5px dashed color-mix(in oklab, var(--slot-deep) 35%, transparent); border-radius: 10px; text-align: center; color: var(--slot-deep); }
   /* New cards lie above the box, one column per compartment, ready to be pulled down into it. */
-  .k-fresh { margin-bottom: 24px; > h3 { font-size: 1.1875rem; font-weight: 600; } > p { margin-bottom: 12px; color: var(--color-soft); span { display: none; } } > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px; } .k-card { gap: 12px; } }
+  .k-fresh { margin-bottom: 28px; > p { margin: -8px 0 12px; color: var(--color-soft); span { display: none; } } > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px; > li { min-height: 92px; } } .k-card { gap: 12px; } }
+  /* The blank card after them: the same size, but only an outline until something is written on it. */
+  .k-new {
+    display: flex; flex-direction: column; justify-content: space-between; height: 100%; padding: 4px 4px 4px 14px; border: 1.5px dashed var(--color-edge); border-radius: 10px;
+    input { width: 100%; min-height: 44px; background: none; outline: none; font-weight: 500; text-overflow: ellipsis; &::placeholder { color: var(--color-soft); } }
+    .btn { align-self: flex-end; &:disabled { background: none; } }
+    &:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  }
   .k-sort { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; button { min-height: 44px; border-radius: 9px; background: var(--slot); font-weight: 500; transition: transform 140ms var(--ease-out); &:active { transform: scale(0.97); } } }
-  @media (max-width: 699px) { .k-main { padding-inline: 16px; } .k-hello { flex-direction: column-reverse; gap: 4px; padding: max(8px, env(safe-area-inset-top)) 16px 16px; > :last-child { align-self: flex-end; margin-right: -12px; } } .k-tabs { align-self: stretch; margin-inline: 16px; button { min-width: 0; } } .k-bar form { flex: 1 1 100%; } .k-tray > span { padding: 0 10px; } .k-tray strong { font-size: 1.0625rem; } .k-step { width: 44px; } }
+  @media (max-width: 699px) { .k-main { padding-inline: 16px; } .k-hello { flex-direction: column-reverse; gap: 4px; padding: max(8px, env(safe-area-inset-top)) 16px 16px; > :last-child { align-self: flex-end; margin-right: -12px; } } .k-tabs { align-self: stretch; margin-inline: 16px; button { min-width: 0; } } .k-tray > span { padding: 0 10px; } .k-tray strong { font-size: 1.0625rem; } .k-step { width: 44px; } }
   @media (max-width: 359px) { .k-tray > span { flex-direction: column; align-items: flex-start; justify-content: center; } }
   @media (min-width: 700px) {
     .k-box { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -84,10 +84,21 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   expect(size).toBe(1600);
 
   await student.getByRole("button", { name: "Themen" }).click();
-  await student.getByLabel("Neues Thema").first().fill("Lineare Gleichungen");
-  await student.getByRole("button", { name: "Hinzufügen" }).first().click();
+  // The blank card names its subject. What is written on it becomes an unsorted card beside it.
+  const blank = student.getByLabel("Neues Thema in Mathe");
+  const unsorted = student.getByRole("list").filter({ has: blank }).getByRole("listitem");
+  await expect(student.getByRole("heading", { name: "Leg hier dein erstes Thema an" })).toBeVisible();
+  await expect(unsorted).toHaveCount(1);
+  await blank.fill("Lineare Gleichungen");
+  await student.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(student.getByRole("heading", { name: "Noch nicht einsortiert" })).toBeVisible();
+  await expect(unsorted).toHaveCount(2);
+  await expect(unsorted.first()).toContainText("Lineare Gleichungen");
+  await expect(blank).toHaveValue("");
   await student.getByRole("group", { name: /Lineare Gleichungen/ }).getByRole("button", { name: "wackelig" }).click();
   await expect(student.getByRole("button", { name: "Lineare Gleichungen auf okay" })).toBeVisible();
+  await expect(student.getByRole("heading", { name: "Alles einsortiert" })).toBeVisible();
+  await expect(blank).toBeVisible();
   await student.getByRole("button", { name: "Start" }).click();
   await student.getByRole("button", { name: "Eintragen" }).click();
   const exam = student.getByRole("dialog");
@@ -213,10 +224,13 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
     await student.reload();
     await expect(student.locator("html")).toHaveAttribute("data-mode", mode);
     await expect(student.locator("html")).toHaveAttribute("data-theme", "lila");
-    for (const tab of ["Start", "Themen", "Stunden"]) {
-      await student.getByRole("button", { name: tab, exact: true }).click();
-      if (shots) await student.waitForTimeout(500);
-      await shot(student, `student-${mode}-${tab}`);
+    for (const [format, width, height] of [["quer", 1180, 820], ["hoch", 820, 1180]] as const) {
+      await student.setViewportSize({ width, height });
+      for (const tab of ["Start", "Themen", "Stunden"]) {
+        await student.getByRole("button", { name: tab, exact: true }).click();
+        if (shots) await student.waitForTimeout(500);
+        await shot(student, `student-${mode}-${format}-${tab}`);
+      }
     }
   }
 
@@ -243,6 +257,13 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await fits(page);
   await shot(page, "tutor-overview-small");
   await page.getByRole("link", { name: long }).click();
+  // The tutor keeps the plain form at the end of each subject's list.
+  await page.getByRole("button", { name: "Themen", exact: true }).click();
+  await page.getByLabel("Neues Thema", { exact: true }).fill(long);
+  await page.getByRole("button", { name: "Hinzufügen" }).click();
+  await expect(page.getByLabel("Neues Thema", { exact: true })).toHaveValue("");
+  await expect(page.getByRole("listitem").filter({ hasText: long })).toBeVisible();
+  await fits(page);
   await page.getByRole("button", { name: "Zugang", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Zugang und Einstellungen" })).toBeVisible();
   await fits(page);
