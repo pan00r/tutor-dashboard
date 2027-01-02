@@ -58,5 +58,5 @@ Only invented seed students (`pnpm db:seed`). No testimonials, usage data or res
 ## Accessibility & Inclusion
 
 - Design for short attention spans: keep one clear next action per view, short text, little competing content, and motion only where it confirms or explains something.
-- Respect reduced motion; everything draggable also has a button.
+- Respect reduced motion; everything draggable also works with the keyboard.
 - No specific formal standard has been set.

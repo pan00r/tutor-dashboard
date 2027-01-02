@@ -491,9 +491,9 @@
     {
       "name": "Compartment",
       "kind": "custom",
-      "description": "Drop target for one rating.",
-      "html": "<button class=\"ds-tray\"><strong>sitzt</strong><small>3</small></button>",
-      "css": ".ds-tray{font-family:\"Geist Variable\",system-ui,sans-serif;display:flex;align-items:center;justify-content:space-between;width:200px;height:84px;padding:0 16px;border:0;border-radius:14px;background:#d5ecde;color:var(--color-ink,#1b1c20);cursor:pointer;transition:transform 180ms cubic-bezier(.23,1,.32,1)}.ds-tray strong{font-size:1.1875rem;font-weight:600}.ds-tray small{font-size:1.0625rem;color:#17593f}.ds-tray:hover{transform:translateY(-2px)}.ds-tray:active{transform:scale(.97)}.ds-tray:focus-visible{outline:2px solid var(--color-accent,#3f4650);outline-offset:2px}"
+      "description": "Drop target for one rating. A place, not a button.",
+      "html": "<div class=\"ds-tray\"><strong>sitzt</strong><small>3</small></div>",
+      "css": ".ds-tray{font-family:\"Geist Variable\",system-ui,sans-serif;display:flex;align-items:center;justify-content:space-between;width:200px;height:84px;padding:0 16px;border-radius:14px;background:#d5ecde;color:var(--color-ink,#1b1c20)}.ds-tray strong{font-size:1.1875rem;font-weight:600}.ds-tray small{font-size:1.0625rem;color:#17593f}"
     }
   ],
   "narrative": {
@@ -501,7 +501,7 @@
     "overview": "The product is a card box. Topics are cards, the three ratings are compartments, and progress is a card moving from one compartment to the next. A student picks it up, sorts, and puts it down again.\n\nThe character is **warm and playful**. The warmth comes from things that behave like objects (a card that shrinks and tilts under the finger, edges that stack up in a tray, a stamp on a card that moved up), from the colour the student chose, and from short German copy that says \"du\". It does not come from decorating the page: surfaces stay neutral grey and white with thin borders, so the colour and movement that are there mean something.\n\nThe tutor's side is the same system used as a working tool. Its own chrome stays grey; a student's colour appears only around that student's card and pages.\n\nIt is not a generic SaaS dashboard (no stat tiles, gradients or charts for their own sake) and never a busy screen with several things competing for attention.",
     "keyCharacteristics": [
       "Neutral surfaces, one chosen accent, three rating colours",
-      "Cards and compartments that can be dragged, always with a button beside the drag",
+      "Cards and compartments that can be dragged, always with the keyboard as well",
       "One typeface, Geist, in weights 400 to 600",
       "Light and dark, chosen per device",
       "Laid out for 1180x820 and 820x1180 first; phones keep working"
@@ -531,7 +531,7 @@
     "dos": [
       "**Do** put playfulness into objects the student handles and moments they earned.",
       "**Do** keep one clear next action per view.",
-      "**Do** pair every drag with a button or tap.",
+      "**Do** make everything that can be dragged work with the keyboard too.",
       "**Do** use `--slot` and `--slot-deep` for anything that shows a rating.",
       "**Do** check new work at 1180x820 and 820x1180, in light and dark."
     ],

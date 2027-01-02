@@ -148,7 +148,7 @@ It is not a generic SaaS dashboard (no stat tiles, gradients or charts for their
 
 **Key Characteristics:**
 - Neutral surfaces, one chosen accent, three rating colours
-- Cards and compartments that can be dragged, always with a button beside the drag
+- Cards and compartments that can be dragged, always with the keyboard as well
 - One typeface, Geist, in weights 400 to 600
 - Light and dark, chosen per device
 - Laid out for 1180x820 and 820x1180 first; phones keep working
@@ -221,8 +221,9 @@ Headings balance their lines. Long words break, and card titles hyphenate. Formu
 ## Layout
 
 - **Student shell:** centred, at most 1160px, 28px side padding from 700px, 16px below it; safe-area insets respected.
-- **Start:** two columns (1.12fr / 1fr) from 900px, one below, with 36px by 28px gaps.
-- **Card box:** three compartments side by side from 700px, stacked below.
+- **Start:** from 700px the card stands beside the stacked compartments (1.12fr / 1fr). Under it, wishes and exams share two equal columns, then the active weeks take the full width. Below 700px everything is one column, with the compartments in a row under the card. 36px between blocks, 28px between columns.
+- **Side by side:** headings share one line, and so do the tops of the first boxes under them (`.k-pair`).
+- **Themen:** the unsorted cards and the blank card in rows of three, then three compartments side by side. Below 700px everything is stacked.
 - **Tutor:** centred, at most 64rem; the lesson form is at most 42rem.
 - **Touch targets:** 44px for buttons, fields, chips, tabs and the payment switch.
 - **Rhythm:** steps of 4px; 8px inside lists, 12px between compartments, 20px to 28px between blocks.
@@ -281,9 +282,10 @@ Sheet fill, 1px Edge border, 9px radius, 44px minimum, 1rem text so phones do no
 Every switch between views or states is one segmented control (`.seg`): a track with the current choice raised on the sheet colour. Student: Start, Themen, Stunden. Tutor student page: Vorbereitung, Themen, Stunden, Zugang (the tab is in the URL). Lesson form: Hat stattgefunden, Ist geplant. Tutor: a plain header with quiet buttons above a ruled line.
 
 ### The card box (signature)
-- **Deck:** a stack of three topic cards over three compartments. Drag the top card in or tap a compartment. It shrinks to half size while dragged so the compartments stay visible.
-- **Compartments:** a coloured front panel with card edges behind it, one per filled slot up to three.
-- **Box:** all cards in three coloured columns, with arrow buttons on each. Unsorted cards lie above it and can be dragged straight into a column.
+- **Deck:** one large topic card with the next two behind it, beside the three compartments. Drag the top card into one, or focus it and press 1, 2 or 3. It shrinks to half size while dragged so the compartments stay visible.
+- **Compartments:** a coloured front panel with card edges behind it, one per filled slot up to three. Places to drop a card, not buttons: they light up under a card and do nothing when tapped.
+- **Box:** all cards in three coloured columns, with arrow buttons on each. Unsorted cards lie above it and show only the topic and the tutor's rating. Every card can be dragged into a column, or sorted with 1, 2 and 3 while it has focus.
+- **Blank card:** the last place among the unsorted cards, with a dashed border and no shadow. It names its subject ("Neues Thema in Mathe"), and what is written on it becomes an unsorted card. It is always there, also when everything is sorted.
 - **Weeks:** one accent tick per active week and an outlined one for a week still open.
 - **Celebration:** cards land, get a rating stamp, confetti bursts. Only after a tutor's rating goes up.
 
@@ -295,7 +297,7 @@ Motion confirms or explains: presses, dialogs, tab changes, cards moving, the ce
 ### Do:
 - **Do** put playfulness into objects the student handles and moments they earned.
 - **Do** keep one clear next action per view.
-- **Do** pair every drag with a button or tap.
+- **Do** make everything that can be dragged work with the keyboard too.
 - **Do** use `--slot` and `--slot-deep` for anything that shows a rating.
 - **Do** check new work at 1180x820 and 820x1180, in light and dark.
 
