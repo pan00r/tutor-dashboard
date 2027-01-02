@@ -7,7 +7,7 @@ import type { Ratings } from "./ratings";
 
 const RATINGS = [1, 2, 3] as const;
 
-/** A stack of topic cards above the three compartments. Drag the top card into one, or tap one. */
+/** A stack of topic cards above the three compartments. Drag the top card into one. */
 export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: Ratings; onTopics: () => void }) {
   const root = useRef<HTMLElement>(null);
   const { queue, get, rate, askedCount } = ratings;
@@ -43,18 +43,18 @@ export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: 
           </div>
         )}
       </div>
-      <div className="k-trays" role="group" aria-label={top ? `Deine Einschätzung zu ${top.title}` : "Deine Kartei"}>
+      <ul className="k-trays" aria-label="Deine Kartei">
         {RATINGS.map((r) => {
           const n = home.topics.filter((t) => get(t) === r).length;
           return (
-            <button key={r} type="button" className="k-tray" data-rating={r} aria-disabled={!top} onClick={() => put(r)}>
+            <li key={r} className="k-tray" data-rating={r}>
               {RATINGS.map((edge) => <i key={edge} aria-hidden data-in={n >= edge ? "" : undefined} />)}
-              <span><strong>{RATING_LABELS[r]}</strong><small aria-label={plural(n, "Karte", "Karten")}>{n}</small></span>
-            </button>
+              <span><strong>{RATING_LABELS[r]}</strong><small><span aria-hidden>{n}</span><span className="sr-only">{plural(n, "Karte", "Karten")}</span></small></span>
+            </li>
           );
         })}
-      </div>
-      <p className="k-hint">{top ? "Zieh die Karte in ein Fach oder tipp auf das Fach." : "\u00a0"}</p>
+      </ul>
+      <p className="k-hint">{top ? "Zieh die Karte in ein Fach." : "\u00a0"}</p>
       <p className="sr-only" aria-live="polite">{top ? `Nächste Karte: ${top.title}` : "Alle Karten sind einsortiert."}</p>
     </section>
   );

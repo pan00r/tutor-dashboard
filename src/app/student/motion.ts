@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
+import type { Rating } from "../../shared/schemas";
 
 export const calm = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
@@ -42,7 +43,7 @@ export function dropInto(card: HTMLElement, tray: HTMLElement) {
   copy.removeAttribute("data-pos");
   const x = at.x + at.width / 2 - width / 2;
   const y = at.y + at.height / 2 - height / 2;
-  Object.assign(copy.style, { position: "fixed", inset: "auto", left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, margin: "0", zIndex: "40", pointerEvents: "none", transition: "none", transform: "none", scale: "none", transformOrigin: "center" });
+  Object.assign(copy.style, { position: "fixed", inset: "auto", left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px`, margin: "0", zIndex: "40", pointerEvents: "none", transition: "none", translate: "none", transform: "none", scale: "none", transformOrigin: "center" });
   document.body.appendChild(copy);
   const dx = to.x + to.width / 2 - (x + width / 2);
   const dy = to.y + to.height * 0.35 - (y + height / 2);
@@ -57,66 +58,138 @@ export function dropInto(card: HTMLElement, tray: HTMLElement) {
   ], { duration: 340, easing: IN_OUT, fill: "forwards" }).finished.then(() => copy.remove(), () => copy.remove());
 }
 
+const HOLD = 250;
+
+type Drag = {
+  id: number; card: HTMLElement; over?: HTMLElement; release: AbortController; on: boolean; free: boolean; hold?: number;
+  x: number; y: number; vx: number; vy: number; lastX: number; lastY: number; t: number;
+};
+
+/** While this is set, text can only be selected in fields. */
+const lockText = (on: boolean) => document.documentElement.toggleAttribute("data-sorting", on);
+
 /**
  * Drag that follows the finger. `targets` are the places a card can land; a flick counts for where it was heading.
- * Transforms go straight onto the element, so React does not render during a drag.
+ * A card dropped anywhere else glides back. Styles go straight onto the element, so React does not render during a drag.
+ *
+ * A mouse picks a card up at once, and so does a finger where CSS sets touch-action: none. On other cards a swipe up or
+ * down scrolls the page; pulling the card sideways or holding it still picks it up.
+ * `onStart` and `onEnd` frame every drag that picked a card up; `onEnd` comes after `onDrop`.
  */
-export function useDrag({ targets, onDrop, tilt = 0, enabled = () => true }: {
-  targets: () => HTMLElement[]; onDrop: (target: HTMLElement, card: HTMLElement) => void; tilt?: number; enabled?: () => boolean;
+export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0, enabled = () => true }: {
+  targets: () => HTMLElement[]; onDrop: (target: HTMLElement, card: HTMLElement) => void;
+  onStart?: () => void; onEnd?: () => void; tilt?: number; enabled?: () => boolean;
 }) {
-  const drag = useRef<{ id: number; x: number; y: number; on: boolean; vx: number; vy: number; lastX: number; lastY: number; t: number }>(undefined);
+  const drag = useRef<Drag>(undefined);
 
-  const hit = (x: number, y: number) => targets().find((el) => {
-    const r = el.getBoundingClientRect();
-    return x >= r.left && x <= r.right && y >= r.top - 16 && y <= r.bottom + 40;
-  });
-  const highlight = (over?: HTMLElement) => targets().forEach((el) => el.toggleAttribute("data-over", el === over));
-  const settle = (card: HTMLElement) => {
+  // Where a finger may scroll the page, only this keeps it still once a card is picked up.
+  useEffect(() => {
+    const still = (e: TouchEvent) => { if (drag.current?.on && e.cancelable) e.preventDefault(); };
+    document.addEventListener("touchmove", still, { passive: false });
+    return () => document.removeEventListener("touchmove", still);
+  }, []);
+
+  /** The nearest place, if it is at most 24px away. */
+  const hit = (x: number, y: number) => {
+    let best: { el: HTMLElement; gap: number } | undefined;
+    for (const el of targets()) {
+      const r = el.getBoundingClientRect();
+      const gap = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (gap <= 24 && (!best || gap < best.gap)) best = { el, gap };
+    }
+    return best?.el;
+  };
+  const highlight = (d: Drag, over?: HTMLElement) => {
+    if (d.over === over) return;
+    d.over?.removeAttribute("data-over");
+    over?.setAttribute("data-over", "");
+    d.over = over;
+  };
+  const pickUp = (d: Drag) => {
+    clearTimeout(d.hold);
+    d.on = true;
+    // A card still on its way is measured where it belongs, and comes to the finger if that is not there.
+    d.card.getAnimations().forEach((a) => a.finish());
+    const r = d.card.getBoundingClientRect();
+    d.x = Math.max(r.left, Math.min(r.right, d.x));
+    d.y = Math.max(r.top, Math.min(r.bottom, d.y));
+    // Shrinking and tilting happen around the spot that was grabbed.
+    d.card.style.transformOrigin = `${d.x - r.left}px ${d.y - r.top}px`;
+    d.card.setAttribute("data-dragging", "");
+    onStart?.();
+  };
+  const settle = (d: Drag) => {
     drag.current = undefined;
-    highlight();
-    card.removeAttribute("data-dragging");
-    card.style.transform = "";
+    clearTimeout(d.hold);
+    d.release.abort();
+    highlight(d);
+    d.card.removeAttribute("data-dragging");
+    d.card.style.translate = "";
+    d.card.style.transform = "";
+    if (d.on) onEnd?.();
+    // The browser may still extend a selection while it handles the release.
+    setTimeout(() => { if (!drag.current) lockText(false); });
   };
 
   return {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (drag.current || e.button !== 0 || !e.isPrimary || (e.target as HTMLElement).closest("button") || !enabled()) return;
-      drag.current = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, vx: 0, vy: 0, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp };
+      const card = e.currentTarget;
+      const d: Drag = {
+        id: e.pointerId, card, release: new AbortController(), on: false,
+        free: e.pointerType !== "touch" || getComputedStyle(card).touchAction === "none",
+        x: e.clientX, y: e.clientY, vx: 0, vy: 0, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp,
+      };
+      drag.current = d;
+      if (!d.free) d.hold = window.setTimeout(() => pickUp(d), HOLD);
+      card.setPointerCapture(e.pointerId);
+      lockText(true);
+      // On window, because a card that leaves the page during a drag no longer hears the release itself.
+      for (const type of ["pointerup", "pointercancel"] as const) {
+        window.addEventListener(type, (end) => { if (end.pointerId === d.id) settle(d); }, { signal: d.release.signal });
+      }
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
-      const dx = e.clientX - d.x;
-      const dy = e.clientY - d.y;
-      const card = e.currentTarget;
       if (!d.on) {
-        if (Math.hypot(dx, dy) < 5) return;
-        d.on = true;
-        // Shrinking and tilting happen around the spot that was grabbed.
-        const r = card.getBoundingClientRect();
-        card.style.transformOrigin = `${d.x - r.left}px ${d.y - r.top}px`;
-        card.setPointerCapture(e.pointerId);
-        card.setAttribute("data-dragging", "");
+        const dx = e.clientX - d.x;
+        const dy = e.clientY - d.y;
+        if (Math.hypot(dx, dy) < (d.free ? 5 : 8)) return;
+        // A swipe up or down belongs to the page.
+        if (!d.free && Math.abs(dx) < Math.abs(dy) * 1.2) return settle(d);
+        pickUp(d);
       }
       const dt = Math.max(1, e.timeStamp - d.t);
       d.vx = 0.6 * ((e.clientX - d.lastX) / dt) + 0.4 * d.vx;
       d.vy = 0.6 * ((e.clientY - d.lastY) / dt) + 0.4 * d.vy;
       Object.assign(d, { lastX: e.clientX, lastY: e.clientY, t: e.timeStamp });
-      card.style.transform = `translate(${dx}px, ${dy}px) rotate(${Math.max(-6, Math.min(6, dx * tilt))}deg)`;
-      highlight(hit(e.clientX, e.clientY));
+      const dx = e.clientX - d.x;
+      // Its own property: inside transform, a card that shrinks would shrink the distance too and trail the finger.
+      d.card.style.translate = `${dx}px ${e.clientY - d.y}px`;
+      d.card.style.transform = `rotate(${Math.max(-6, Math.min(6, dx * tilt))}deg)`;
+      highlight(d, hit(e.clientX, e.clientY));
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
       if (!d || d.id !== e.pointerId) return;
-      const card = e.currentTarget;
-      if (!d.on) { drag.current = undefined; return; }
-      const idle = e.timeStamp - d.t > 80;
-      const target = hit(e.clientX, e.clientY) ?? (idle ? undefined : hit(e.clientX + d.vx * 160, e.clientY + d.vy * 160));
-      if (target) onDrop(target, card);
-      settle(card);
+      if (d.on) {
+        const idle = e.timeStamp - d.t > 80;
+        const target = hit(e.clientX, e.clientY) ?? (idle ? undefined : hit(e.clientX + d.vx * 160, e.clientY + d.vy * 160));
+        if (target) onDrop(target, d.card);
+      }
+      settle(d);
     },
-    onPointerCancel(e: PointerEvent<HTMLElement>) {
-      if (drag.current?.id === e.pointerId) settle(e.currentTarget);
+    /** Holding a card must not open the browser's own menu. */
+    onContextMenu(e: MouseEvent<HTMLElement>) {
+      if (drag.current) e.preventDefault();
     },
   };
+}
+
+/** The rating for key 1, 2 or 3, but only while the card itself has focus. Holding the key down counts once. */
+export function keyRating(e: KeyboardEvent<HTMLElement>): Rating | undefined {
+  if (e.target !== e.currentTarget || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !/^[123]$/.test(e.key)) return;
+  e.preventDefault();
+  return Number(e.key) as Rating;
 }

@@ -1,10 +1,15 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const setupCode = /^SETUP_CODE=(.+)$/m.exec(readFileSync(".dev.vars", "utf8"))![1]!;
 const shots = process.env.SHOTS;
 const shot = async (page: Page, name: string) => {
   if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
+};
+
+const middle = async (el: Locator) => {
+  const box = (await el.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
 
 /** A 2400 px PNG drawn in the page, to prove photos get shrunk and converted. */
@@ -92,6 +97,39 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await student.getByLabel("Lineare Gleichungen").check();
   await student.getByRole("dialog").getByRole("button", { name: "Eintragen" }).click();
   await expect(student.getByRole("dialog")).toHaveCount(0);
+
+  // On a laptop the student sorts new cards on Start: first by dragging.
+  await student.setViewportSize({ width: 1180, height: 820 });
+  await student.getByRole("button", { name: "Themen" }).click();
+  for (const title of ["Brüche kürzen", "Prozentrechnung", "Dreisatz"]) {
+    await student.getByLabel("Neues Thema").first().fill(title);
+    await student.getByRole("button", { name: "Hinzufügen" }).first().click();
+    await expect(student.getByText(title, { exact: true })).toBeVisible();
+  }
+  await student.getByRole("button", { name: "Start" }).click();
+  const title = (name: string) => student.getByRole("heading", { name, exact: true });
+  const compartment = (name: string) => student.getByRole("list", { name: "Deine Kartei" }).getByRole("listitem").filter({ hasText: name });
+  const selected = () => student.evaluate(() => getSelection()!.toString());
+  /** Pulls a card by its title and checks on the way that it stays under the pointer. */
+  const drag = async (card: Locator, to: { x: number; y: number }) => {
+    await card.hover(); // waits until it lies still
+    const from = await middle(card);
+    await student.mouse.move(from.x, from.y);
+    await student.mouse.down();
+    await student.mouse.move(to.x, to.y, { steps: 12 });
+    await student.waitForTimeout(250);
+    const at = (await card.boundingBox())!;
+    expect(to.x).toBeGreaterThan(at.x);
+    expect(to.x).toBeLessThan(at.x + at.width);
+    expect(to.y).toBeGreaterThan(at.y - 1);
+    expect(to.y).toBeLessThan(at.y + at.height + 1);
+    expect(await selected()).toBe("");
+    await student.mouse.up();
+  };
+  await drag(title("Brüche kürzen"), await middle(compartment("okay")));
+  await expect(title("Prozentrechnung")).toBeVisible();
+  await expect(compartment("okay")).toContainText("1 Karte");
+  expect(await selected()).toBe("");
 
   // Tutor prepares, logs two lessons, and raises the rating.
   await page.reload();

@@ -32,7 +32,7 @@
   .k-front {
     position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 4px; padding: 20px 24px; overflow: hidden; color: var(--color-ink);
     border-radius: 14px; border: 1px solid var(--color-rule); background: var(--color-sheet); box-shadow: 0 1px 2px var(--shade), 0 6px 18px var(--shade);
-    transition: transform 280ms var(--ease-out), scale 200ms var(--ease-out), opacity 200ms ease, box-shadow 160ms ease;
+    transition: transform 280ms var(--ease-out), translate 280ms var(--ease-out), scale 200ms var(--ease-out), opacity 200ms ease, box-shadow 160ms ease;
     > p { color: var(--color-soft); line-height: 1.3; }
     > h3 { margin: auto 0; font-size: clamp(1.5rem, 3vw, 1.9rem); font-weight: 600; line-height: 1.15; letter-spacing: -0.02em; overflow-wrap: anywhere; hyphens: auto; }
     @starting-style { opacity: 0; transform: translateY(-30px) scale(0.88); }
@@ -44,9 +44,12 @@
   .k-front[data-dragging] { z-index: 20; scale: 0.5; cursor: grabbing; transition: scale 200ms var(--ease-out), box-shadow 160ms ease; box-shadow: 0 2px 4px var(--shade), 0 20px 40px var(--shade); }
   .k-done { align-items: center; justify-content: center; text-align: center; > h3 { margin: 0; font-size: 1.5rem; } @starting-style { transform: scale(0.97); } }
 
+  /* From the press until after the drop, only text in fields can be selected. */
+  [data-sorting] :not(input, textarea) { user-select: none; -webkit-user-select: none; }
+
   /* The compartments: card edges stand behind a front panel. */
   .k-trays { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 34px; }
-  .k-tray { position: relative; isolation: isolate; height: 84px; text-align: left; border-radius: 14px; transition: transform 180ms var(--ease-out); }
+  .k-tray { position: relative; isolation: isolate; height: 84px; border-radius: 14px; cursor: default; user-select: none; -webkit-user-select: none; transition: transform 180ms var(--ease-out); }
   .k-tray > i { position: absolute; z-index: -1; inset: 0 9px auto; height: 40px; border-radius: 8px 8px 0 0; background: var(--color-sheet); box-shadow: 0 0 0 1px var(--shade); opacity: 0; transform: translateY(12px); transition: transform 260ms var(--ease-out) 180ms, opacity 160ms ease 180ms; }
   .k-tray > i[data-in] { opacity: 1; transform: translateY(-5px); }
   .k-tray > i:nth-of-type(2) { inset-inline: 14px; z-index: -2; }
@@ -56,9 +59,7 @@
   .k-tray > span { display: flex; align-items: center; justify-content: space-between; height: 100%; padding: 0 16px; border-radius: 14px; background: var(--slot); box-shadow: inset 0 0 0 0 var(--slot-deep); transition: box-shadow 140ms ease; }
   .k-tray strong { font-size: 1.1875rem; font-weight: 600; }
   .k-tray small { font-size: 1.0625rem; color: var(--slot-deep); font-variant-numeric: tabular-nums; }
-  .k-tray:active { transform: scale(0.97); }
   .k-tray[data-over] { transform: scale(1.04); > span { box-shadow: inset 0 0 0 2.5px var(--slot-deep); } }
-  .k-tray[aria-disabled="true"] { cursor: default; transform: none; }
   .k-hint { margin-top: 12px; color: var(--color-soft); }
 
   .k-wish { padding: 20px 20px 14px; border: 1px solid var(--color-rule); border-radius: 14px; background: var(--color-sheet); }
@@ -87,7 +88,7 @@
   .k-box > section[data-over] { box-shadow: inset 0 0 0 2.5px var(--slot-deep); }
   .k-card {
     position: relative; display: flex; flex-direction: column; justify-content: space-between; min-height: 64px; padding: 12px 14px; border-radius: 10px; background: var(--color-sheet); box-shadow: 0 1px 2px var(--shade);
-    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform 280ms var(--ease-out), opacity 200ms ease, box-shadow 160ms ease;
+    user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: translate 280ms var(--ease-out), opacity 200ms ease, box-shadow 160ms ease;
     > p { font-weight: 500; line-height: 1.25; overflow-wrap: anywhere; hyphens: auto; }
     small { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 0.9375rem; line-height: 1.3; color: var(--color-soft); &::before { content: ""; flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--slot); box-shadow: inset 0 0 0 1px var(--shade); } }
   }
@@ -149,7 +150,6 @@
 
   @media (hover: hover) and (pointer: fine) {
     .k-tabs button:hover { color: var(--color-ink); }
-    .k-tray:not([aria-disabled="true"], [data-over], :active):hover { transform: translateY(-2px); }
     .k-chip:not([aria-pressed="true"]):hover, .k-x:not(.absolute):hover, .k-step:hover { background: var(--color-track); }
   }
 }
@@ -165,7 +165,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   :is(.k-view, .k-front, .k-tray, .k-tray > i, .k-row, .k-in, .k-ticks i, .k-card, .k-chip, .k-x, .k-step, .k-pin b) { transition-property: opacity, background-color, color; }
-  :is(.k-tray, .k-chip, .k-x, .k-step):is(:active, :hover, [data-over]) { transform: none; }
+  :is(.k-chip, .k-x, .k-step):active, .k-tray[data-over] { transform: none; }
   .k-pin[data-wrong] { animation: none; }
   .k-party li, .k-stamp { animation-name: fade-in; }
   .k-confetti { display: none; }
