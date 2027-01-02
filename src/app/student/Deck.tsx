@@ -1,45 +1,56 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { RATING_LABELS, type Rating, type StudentHome } from "../../shared/schemas";
 import { plural } from "../ui/format";
 import { Rich } from "../ui/kit";
 import { dropInto, keyRating, useDrag } from "./motion";
 import type { Ratings } from "./ratings";
+import { useSorting } from "./sorting";
 
 const RATINGS = [1, 2, 3] as const;
 
 /** A stack of topic cards beside the three compartments, or above them on phones. Drag the top card into one, or focus it and press 1, 2 or 3. */
 export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: Ratings; onTopics: () => void }) {
   const root = useRef<HTMLElement>(null);
-  const keysId = useId();
-  const byKey = useRef(false);
-  const [sorted, setSorted] = useState("");
-  const { queue, get, rate, askedCount } = ratings;
+  const refocus = useRef(false);
+  const { card, keysHint, sayMoved, sayReturned, said } = useSorting();
+  const { get, rate, askedCount } = ratings;
+  // A dragged card stays on top, even if an earlier one comes back because it was not saved.
+  const [dragged, setDragged] = useState<string>();
+  const queue = [...ratings.queue].sort((a, b) => Number(b.id === dragged) - Number(a.id === dragged));
   const top = queue[0];
   const trays = () => [...root.current!.querySelectorAll<HTMLElement>(".k-tray")];
   const front = () => root.current!.querySelector<HTMLElement>('.k-front[data-pos="0"]');
 
-  // Sorting by key goes on with the next card, and ends on the button that replaces the last one.
+  // Sorting by key goes on with the next card, and ends on the button that replaces the last one. If a card comes back,
+  // whatever had focus here may no longer take it, so focus moves to the card that is then on top.
   useLayoutEffect(() => {
-    if (!byKey.current) return;
-    byKey.current = false;
+    if (!refocus.current) return;
+    refocus.current = false;
     (front() ?? root.current!.querySelector<HTMLElement>(".k-done button"))?.focus();
   });
 
   function put(rating: Rating) {
     if (!top) return;
-    const card = front();
-    if (card) dropInto(card, trays()[rating - 1]!);
-    setSorted(`${top.title} liegt jetzt bei ${RATING_LABELS[rating]}.`);
-    rate(top, rating);
+    const el = front();
+    if (el) dropInto(el, trays()[rating - 1]!);
+    sayMoved(top, rating);
+    rate(top, rating, () => {
+      if (root.current?.querySelector(".k-deck")!.contains(document.activeElement)) refocus.current = true;
+      sayReturned(top);
+    });
   }
-  const drag = useDrag({ targets: trays, tilt: 0.03, onDrop: (tray) => put(Number(tray.dataset.rating) as Rating) });
-  // "application" makes screen readers pass the digits on instead of using them to jump between headings.
+  const drag = useDrag({
+    targets: trays, tilt: 0.03,
+    onStart: () => setDragged(top?.id),
+    onEnd: () => setDragged(undefined),
+    onDrop: (tray) => put(Number(tray.dataset.rating) as Rating),
+  });
   const sortable = (label: string) => ({
-    ...drag, tabIndex: 0, role: "application", "aria-roledescription": "Karte", "aria-label": label, "aria-describedby": keysId,
+    ...drag, ...card(label),
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
       const rating = keyRating(e);
       if (!rating) return;
-      byKey.current = true;
+      refocus.current = true;
       put(rating);
     },
   });
@@ -80,8 +91,8 @@ export function Deck({ home, ratings, onTopics }: { home: StudentHome; ratings: 
         })}
       </ul>
       <p className="k-hint">{top ? "Zieh die Karte in ein Fach." : "\u00a0"}</p>
-      <p id={keysId} hidden>Drück 1 für wackelig, 2 für okay oder 3 für sitzt.</p>
-      <div className="sr-only" aria-live="polite" aria-atomic><p>{sorted}</p><p>{top ? `Nächste Karte: ${top.title}` : "Alle Karten sind einsortiert."}</p></div>
+      {keysHint}
+      <div className="sr-only" aria-live="polite" aria-atomic>{said}<p>{top ? `Nächste Karte: ${top.title}` : home.topics.length ? "Alle Karten sind einsortiert." : "Noch keine Karten."}</p></div>
     </section>
   );
 }

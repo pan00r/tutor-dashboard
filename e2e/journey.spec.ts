@@ -119,6 +119,7 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await expect(card("Lineare Gleichungen").getByRole("button")).toHaveCount(0);
   await expect(student.getByText("Halt die Karte kurz fest und zieh sie in ein Fach.")).toBeVisible();
   await card("Lineare Gleichungen").scrollIntoViewIfNeeded();
+  const scrolled = await student.evaluate(() => scrollY);
   await finger.down(await middle(card("Lineare Gleichungen")));
   for (const name of ["wackelig", "okay", "sitzt"]) await expect(student.getByText(name, { exact: true })).toBeInViewport({ ratio: 1 });
   await student.waitForTimeout(250);
@@ -127,6 +128,7 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await finger.up();
   await expect(student.getByRole("button", { name: "Lineare Gleichungen auf okay" })).toBeVisible();
   await expect(student.getByRole("heading", { name: "Alles einsortiert" })).toBeVisible();
+  expect(await student.evaluate(() => scrollY)).toBe(scrolled);
   await expect(blank("Mathe")).toBeVisible();
   await student.getByRole("button", { name: "Start" }).click();
   await student.getByRole("button", { name: "Eintragen" }).click();
@@ -141,7 +143,7 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   // On a laptop the student sorts new cards on Start: first by dragging.
   await student.setViewportSize({ width: 1180, height: 820 });
   await student.getByRole("button", { name: "Themen" }).click();
-  for (const title of ["Brüche kürzen", "Prozentrechnung", "Dreisatz"]) {
+  for (const title of ["Zinsen", "Brüche kürzen", "Prozentrechnung", "Dreisatz"]) {
     await blank("Mathe").fill(title);
     await student.getByRole("button", { name: "Hinzufügen" }).click();
     await expect(student.getByText(title, { exact: true })).toBeVisible();
@@ -167,6 +169,18 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
     expect(await selected()).toBe("");
     await student.mouse.up();
   };
+  // On a phone a finger does the same, and the page stays where it is.
+  await student.setViewportSize({ width: 375, height: 740 });
+  await student.evaluate(() => scrollTo(0, 0));
+  await title("Zinsen").hover();
+  await finger.down(await middle(title("Zinsen")));
+  await finger.move(await middle(compartment("wackelig")));
+  await finger.up();
+  await expect(title("Brüche kürzen")).toBeVisible();
+  await expect(compartment("wackelig")).toContainText("2 Karten");
+  expect(await student.evaluate(() => scrollY)).toBe(0);
+  await student.setViewportSize({ width: 1180, height: 820 });
+
   await title("Hallo Fuchs").dblclick();
   expect(await selected()).not.toBe("");
   await drag(title("Brüche kürzen"), compartment("okay"));
@@ -194,10 +208,28 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await wish.fill("");
   await expect(title("Prozentrechnung")).toBeVisible();
   await expect(card("Prozentrechnung")).toHaveAccessibleDescription(/1 für wackelig, 2 für okay.* 3 für sitzt/);
+  // A rating that is not saved brings the card back, says so, and keeps the focus on the card to sort next.
+  const offline = async (key: string, name: string, next: Locator) => {
+    let answer = () => {};
+    const held = new Promise<void>((done) => { answer = done; });
+    await student.route("**/rating", async (route) => { await held; await route.fulfill({ status: 500, json: {} }); });
+    await card(name).press(key);
+    await expect(next).toBeFocused();
+    await expect(student.locator("body > [inert]")).toHaveCount(0); // the copy that drops into the compartment
+    answer();
+    await expect(student.getByText(`${name} wurde nicht gespeichert und liegt wieder am alten Platz.`)).toBeAttached();
+    await expect(student.getByText(`${name} liegt jetzt bei`)).toHaveCount(0);
+    await expect(card(name)).toBeFocused();
+    await student.unroute("**/rating");
+  };
+  await offline("3", "Prozentrechnung", card("Dreisatz"));
+  const saved = student.waitForResponse("**/rating");
   await card("Prozentrechnung").press("3");
+  expect((await saved).ok()).toBe(true);
   await expect(compartment("sitzt")).toContainText("1 Karte");
   await expect(student.getByText("Prozentrechnung liegt jetzt bei sitzt.")).toBeAttached();
   await expect(card("Dreisatz")).toBeFocused();
+  await offline("1", "Dreisatz", student.getByRole("button", { name: "Kartei ansehen" }));
   await student.keyboard.press("1");
   await expect(title("Alle Karten sind einsortiert")).toBeVisible();
   await expect(student.getByRole("button", { name: "Kartei ansehen" })).toBeFocused();
@@ -237,8 +269,12 @@ test("from first passkey to one celebration", async ({ page, browser }) => {
   await expect(box("wackelig").getByText("Energie")).toBeVisible();
   await expect(student.getByText("Energie liegt jetzt bei wackelig.")).toBeAttached();
   await expect(card("Optik")).toBeFocused();
+  const opticsSaved = student.waitForResponse((r) => r.url().endsWith("/rating") && r.request().postDataJSON().rating === 2);
   await student.keyboard.press("2");
   await expect(card("Wärme")).toBeFocused();
+  expect((await opticsSaved).ok()).toBe(true);
+  await offline("3", "Wärme", card("Wärme"));
+  await expect(unsorted("Physik")).toHaveCount(1);
   await student.keyboard.press("3");
   await expect(box("sitzt").getByText("Wärme")).toBeVisible();
   await expect(card("Wärme")).toBeFocused();

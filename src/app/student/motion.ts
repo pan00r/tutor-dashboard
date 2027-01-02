@@ -62,10 +62,10 @@ const HOLD = 250;
 
 type Drag = {
   id: number; card: HTMLElement; over?: HTMLElement; release: AbortController; on: boolean; free: boolean; hold?: number;
-  x: number; y: number; vx: number; vy: number; lastX: number; lastY: number; t: number;
+  x: number; y: number; vx: number; vy: number; lastX: number; lastY: number; t: number; scrollX: number; scrollY: number;
 };
 
-/** While this is set, text can only be selected in fields. */
+/** Set from the press until after the drop. Text can then only be selected in fields, and the keys do not sort. */
 const lockText = (on: boolean) => document.documentElement.toggleAttribute("data-sorting", on);
 
 /**
@@ -86,7 +86,16 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0 }: {
   useEffect(() => {
     const still = (e: TouchEvent) => { if (drag.current?.on && e.cancelable) e.preventDefault(); };
     document.addEventListener("touchmove", still, { passive: false });
-    return () => document.removeEventListener("touchmove", still);
+    return () => {
+      document.removeEventListener("touchmove", still);
+      // The page can change while a card is held or dragged.
+      const d = drag.current;
+      if (!d) return;
+      drag.current = undefined;
+      clearTimeout(d.hold);
+      d.release.abort();
+      lockText(false);
+    };
   }, []);
 
   /** The nearest place, if it is at most 24px away. */
@@ -105,12 +114,22 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0 }: {
     over?.setAttribute("data-over", "");
     d.over = over;
   };
+  /** Puts the card under the pointer, also when the page was scrolled since it was picked up. */
+  const follow = (d: Drag) => {
+    const dx = d.lastX - d.x + scrollX - d.scrollX;
+    // Its own property: inside transform, a card that shrinks would shrink the distance too and trail the finger.
+    d.card.style.translate = `${dx}px ${d.lastY - d.y + scrollY - d.scrollY}px`;
+    d.card.style.transform = `rotate(${Math.max(-6, Math.min(6, dx * tilt))}deg)`;
+    highlight(d, hit(d.lastX, d.lastY));
+  };
   const pickUp = (d: Drag) => {
     clearTimeout(d.hold);
     d.on = true;
     // A card still on its way is measured where it belongs, and comes to the finger if that is not there.
     d.card.getAnimations().forEach((a) => a.finish());
     const r = d.card.getBoundingClientRect();
+    d.scrollX = scrollX;
+    d.scrollY = scrollY;
     d.x = Math.max(r.left, Math.min(r.right, d.x));
     d.y = Math.max(r.top, Math.min(r.bottom, d.y));
     // Shrinking and tilting happen around the spot that was grabbed.
@@ -119,6 +138,7 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0 }: {
     getSelection()?.removeAllRanges();
     d.card.setAttribute("data-dragging", "");
     onStart?.();
+    window.addEventListener("scroll", () => follow(d), { signal: d.release.signal });
   };
   const settle = (d: Drag) => {
     drag.current = undefined;
@@ -140,7 +160,7 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0 }: {
       const d: Drag = {
         id: e.pointerId, card, release: new AbortController(), on: false,
         free: e.pointerType !== "touch" || getComputedStyle(card).touchAction === "none",
-        x: e.clientX, y: e.clientY, vx: 0, vy: 0, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp,
+        x: e.clientX, y: e.clientY, vx: 0, vy: 0, lastX: e.clientX, lastY: e.clientY, t: e.timeStamp, scrollX, scrollY,
       };
       drag.current = d;
       if (!d.free) d.hold = window.setTimeout(() => pickUp(d), HOLD);
@@ -166,11 +186,7 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0 }: {
       d.vx = 0.6 * ((e.clientX - d.lastX) / dt) + 0.4 * d.vx;
       d.vy = 0.6 * ((e.clientY - d.lastY) / dt) + 0.4 * d.vy;
       Object.assign(d, { lastX: e.clientX, lastY: e.clientY, t: e.timeStamp });
-      const dx = e.clientX - d.x;
-      // Its own property: inside transform, a card that shrinks would shrink the distance too and trail the finger.
-      d.card.style.translate = `${dx}px ${e.clientY - d.y}px`;
-      d.card.style.transform = `rotate(${Math.max(-6, Math.min(6, dx * tilt))}deg)`;
-      highlight(d, hit(e.clientX, e.clientY));
+      follow(d);
     },
     onPointerUp(e: PointerEvent<HTMLElement>) {
       const d = drag.current;
@@ -191,9 +207,10 @@ export function useDrag({ targets, onDrop, onStart, onEnd, tilt = 0 }: {
   };
 }
 
-/** The rating for key 1, 2 or 3, but only while the card itself has focus. Holding the key down counts once. */
+/** The rating for key 1, 2 or 3, but only while the card itself has focus and no card is held. Holding the key down counts once. */
 export function keyRating(e: KeyboardEvent<HTMLElement>): Rating | undefined {
   if (e.target !== e.currentTarget || e.repeat || e.metaKey || e.ctrlKey || e.altKey || !/^[123]$/.test(e.key)) return;
+  if (document.documentElement.hasAttribute("data-sorting")) return;
   e.preventDefault();
   return Number(e.key) as Rating;
 }

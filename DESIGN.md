@@ -223,10 +223,10 @@ Headings balance their lines. Long words break, and card titles hyphenate. Formu
 - **Student shell:** centred, at most 1160px, 28px side padding from 700px, 16px below it; safe-area insets respected.
 - **Start:** from 700px the card stands beside the stacked compartments (1.12fr / 1fr). Under it, wishes and exams share two equal columns, then the active weeks take the full width. Below 700px everything is one column, with the compartments in a row under the card. 36px between blocks, 28px between columns.
 - **Side by side:** headings share one line, and so do the tops of the first boxes under them (`.k-pair`).
-- **Themen:** the unsorted cards and the blank card in rows of three, then three compartments side by side. Below 700px everything is stacked.
+- **Themen:** the unsorted cards and the blank card in rows of three, then three compartments side by side. Below 700px the compartments are stacked, and the unsorted cards sit in as many 240px columns as fit, on most phones one.
 - **Tutor:** centred, at most 64rem; the lesson form is at most 42rem.
 - **Touch targets:** 44px for buttons, fields, chips, tabs and the payment switch.
-- **Rhythm:** steps of 4px; 8px inside lists, 12px between compartments, 20px to 28px between blocks.
+- **Rhythm:** steps of 4px; 8px inside lists, 12px to 14px between compartments (24px where they are stacked beside the card on Start), 28px between blocks, 36px on Start.
 
 ## Elevation & Depth
 
@@ -284,7 +284,7 @@ Every switch between views or states is one segmented control (`.seg`): a track 
 ### The card box (signature)
 - **Deck:** one large topic card with the next two behind it, beside the three compartments. Drag the top card into one, or focus it and press 1, 2 or 3. It shrinks to half size while dragged so the compartments stay visible.
 - **Compartments:** a coloured front panel with card edges behind it, one per filled slot up to three. Places to drop a card, not buttons: they light up under a card and do nothing when tapped.
-- **Box:** all cards in three coloured columns, with arrow buttons on each. Unsorted cards lie above it and show only the topic and the tutor's rating. Every card can be dragged into a column, or sorted with 1, 2 and 3 while it has focus. On phones, swiping scrolls, and holding a card or pulling it sideways picks it up.
+- **Box:** all cards in three coloured columns, with arrow buttons on each. Unsorted cards lie above it and show only the topic and the tutor's rating. Every card can be dragged into a column, or sorted with 1, 2 and 3 while it has focus. By touch, swiping up or down scrolls, and holding a card or pulling it sideways picks it up. Only unsorted cards on tablets follow the finger at once.
 - **Dock:** a bar with the three compartments. It comes up at the bottom edge during a drag when they are not all in reach, and goes away after the drop.
 - **Blank card:** the last place among the unsorted cards, with a dashed border and no shadow. It names its subject ("Neues Thema in Mathe"), and what is written on it becomes an unsorted card. It is always there, also when everything is sorted.
 - **Weeks:** one accent tick per active week and an outlined one for a week still open.

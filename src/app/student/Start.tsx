@@ -161,7 +161,7 @@ function Exams({ home, reload }: Props) {
   const { busy, run } = useAction();
   return (
     <Section title="Arbeiten und Tests" action={<button type="button" className="btn btn-quiet -mr-3" onClick={() => setAdding(true)}>Eintragen</button>}>
-      {home.exams.length === 0 ? <p className="k-blank">Trag ein, wann du etwas schreibst. Dann üben wir rechtzeitig dafür.</p> : (
+      {home.exams.length === 0 ? <p className="k-empty">Trag ein, wann du etwas schreibst. Dann üben wir rechtzeitig dafür.</p> : (
         <ul className="k-rows">
           {home.exams.map((e) => (
             <li key={e.id} className="k-row">

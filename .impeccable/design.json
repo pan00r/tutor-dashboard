@@ -433,10 +433,6 @@
       {
         "name": "box",
         "value": "700px"
-      },
-      {
-        "name": "two-column",
-        "value": "900px"
       }
     ]
   },

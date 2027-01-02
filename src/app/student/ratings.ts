@@ -13,7 +13,8 @@ export function useRatings(home: StudentHome, reload: () => Promise<void>) {
   const saves = useRef({ chain: Promise.resolve(), waiting: 0 });
   const get = (t: Topic) => moved[t.id] ?? t.studentRating;
 
-  function rate(topic: Topic, rating: Rating) {
+  /** `onFail` runs right before a card that could not be saved goes back. */
+  function rate(topic: Topic, rating: Rating, onFail?: () => void) {
     const before = get(topic);
     setAsked((old) => new Set(old).add(topic.id));
     if (before === rating && topic.studentRating === rating) return;
@@ -26,6 +27,7 @@ export function useRatings(home: StudentHome, reload: () => Promise<void>) {
         if (before !== null && rating > before) toast.success("Schön, dass es besser klappt.", { id: "rating", duration: 2500 });
       } catch (error) {
         toast.error(messageOf(error), { id: "rating" });
+        onFail?.();
         // Without the local move the card falls back to what the server knows.
         setMoved((old) => Object.fromEntries(Object.entries(old).filter(([id]) => id !== topic.id)));
         setAsked((old) => new Set([...old].filter((id) => id !== topic.id)));

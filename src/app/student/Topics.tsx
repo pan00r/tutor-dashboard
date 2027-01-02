@@ -1,9 +1,10 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { RATING_LABELS, type Rating, type StudentHome, type Subject, type Topic } from "../../shared/schemas";
 import { api, useAction } from "../ui/api";
 import { Rich } from "../ui/kit";
 import { calm, dropInto, keyRating, useDrag, useFlip } from "./motion";
 import type { Ratings } from "./ratings";
+import { useSorting } from "./sorting";
 
 type Props = { home: StudentHome; reload: () => Promise<void>; ratings: Ratings };
 const RATINGS = [1, 2, 3] as const;
@@ -31,9 +32,9 @@ function Box({ subject, topics, ratings, reload }: { subject: Subject; topics: T
   const root = useRef<HTMLDivElement>(null);
   const dock = useRef<HTMLDivElement>(null);
   const capture = useFlip(root);
+  /** What to do once a moved card is in its new place: the ids of the cards to focus and to fade in, and whether to stay put instead of scrolling to the focused one. */
   const after = useRef<{ focus?: string; fade?: string; stay?: boolean }>({});
-  const keysId = useId();
-  const [said, setSaid] = useState("");
+  const { card, keysHint, sayMoved, sayReturned, said } = useSorting();
   const fresh = topics.filter((t) => ratings.get(t) === null);
   const slots = () => [...root.current!.querySelectorAll<HTMLElement>("[data-slot]")];
   const docked = () => dock.current!.hasAttribute("data-on");
@@ -50,8 +51,12 @@ function Box({ subject, topics, ratings, reload }: { subject: Subject; topics: T
     if (ratings.get(topic) === rating) return;
     capture();
     after.current = then;
-    ratings.rate(topic, rating);
-    setSaid(`${topic.title} liegt jetzt bei ${RATING_LABELS[rating]}.`);
+    ratings.rate(topic, rating, () => {
+      // The card goes back to another list and would lose focus on the way.
+      if (document.activeElement?.closest(`[data-flip="${topic.id}"]`)) after.current = { focus: topic.id, stay: then.stay };
+      sayReturned(topic);
+    });
+    sayMoved(topic, rating);
   };
   const drag = useDrag({
     targets: () => (docked() ? [...dock.current!.children] as HTMLElement[] : slots()),
@@ -61,22 +66,20 @@ function Box({ subject, topics, ratings, reload }: { subject: Subject; topics: T
       dock.current!.toggleAttribute("data-on", !inReach);
     },
     onEnd: () => dock.current?.removeAttribute("data-on"),
-    onDrop(slot, card) {
-      const topic = topics.find((t) => t.id === card.dataset.flip);
+    onDrop(slot, el) {
+      const topic = topics.find((t) => t.id === el.dataset.flip);
       const rating = Number(slot.dataset.rating) as Rating;
       if (!topic || ratings.get(topic) === rating) return;
       if (!docked()) return move(topic, rating);
       // A copy drops into the bar. The card itself does not travel, it fades in at its new place.
-      dropInto(card, slot);
-      delete card.dataset.flip;
+      dropInto(el, slot);
+      delete el.dataset.flip;
       move(topic, rating, { fade: topic.id });
     },
   });
-  // "application" makes screen readers pass the digits on instead of using them to jump between headings.
   const sortable = (topic: Topic) => ({
-    ...drag, className: "k-card", tabIndex: 0, "data-flip": topic.id,
-    role: "application", "aria-roledescription": "Karte", "aria-describedby": keysId,
-    "aria-label": topic.tutorRating ? `${topic.title}, Nachhilfe: ${RATING_LABELS[topic.tutorRating]}` : topic.title,
+    ...drag, className: "k-card", "data-flip": topic.id,
+    ...card(topic.tutorRating ? `${topic.title}, Nachhilfe: ${RATING_LABELS[topic.tutorRating]}` : topic.title),
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
       const rating = keyRating(e);
       if (!rating) return;
@@ -134,8 +137,8 @@ function Box({ subject, topics, ratings, reload }: { subject: Subject; topics: T
       </div>
       {/* Comes up at the bottom edge during a drag, unless all three compartments are in reach. */}
       <div ref={dock} className="k-dock" aria-hidden>{RATINGS.map((r) => <div key={r} data-rating={r}>{RATING_LABELS[r]}</div>)}</div>
-      <p id={keysId} hidden>Drück 1 für wackelig, 2 für okay oder 3 für sitzt.</p>
-      <p className="sr-only" aria-live="polite">{said}</p>
+      {keysHint}
+      <div className="sr-only" aria-live="polite">{said}</div>
     </div>
   );
 }
@@ -179,7 +182,7 @@ function useNewTopic(subjectId: string, path: string, reload: () => Promise<void
   const { busy, run } = useAction();
   const add = (e: FormEvent) => {
     e.preventDefault();
-    void run(async () => { await api("POST", path, { subjectId, title }); setTitle(""); await reload(); });
+    void run(async () => { await api("POST", path, { subjectId, title }); setTitle((now) => (now === title ? "" : now)); await reload(); });
   };
   return { title, setTitle, busy, add };
 }
